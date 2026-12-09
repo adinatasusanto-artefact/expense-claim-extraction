@@ -7,3 +7,4 @@ app/uploads/
 app/outputs/
 .DS_Store
 .agent-out/
+qa/

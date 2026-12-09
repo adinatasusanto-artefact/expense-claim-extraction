@@ -1,0 +1,9 @@
+{
+  "standard": {
+    "mode": "report",
+    "profile": null,
+    "branch_exempt": ["agent/*", "promote/*", "dependabot/*", "renovate/*", "orca-sdlc/*"],
+    "commands": {},
+    "baseline": ".orca-sdlc/standard-baseline.json"
+  }
+}
