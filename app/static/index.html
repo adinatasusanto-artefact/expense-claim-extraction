@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Expense Claim</title>
+<style>
+  :root { --ink:#111; --muted:#5f6368; --line:#d8d8d8; --fill:#f2f2f2; --bad:#b3261e; --ok:#1e6b3a; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 Roboto, system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:#fff; }
+  header { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:14px 24px; border-bottom:1px solid var(--line); }
+  h1 { font-size:18px; margin:0; font-weight:600; }
+  .pill { font-size:13px; padding:4px 10px; border:1px solid var(--line); border-radius:999px; color:var(--muted); }
+  .pill.ok { color:var(--ok); border-color:var(--ok); }
+  .pill.bad { color:var(--bad); border-color:var(--bad); }
+  main { max-width:1080px; margin:0 auto; padding:24px; }
+  .drop { display:block; border:2px dashed var(--line); border-radius:8px; padding:28px; text-align:center; background:var(--fill); cursor:pointer; }
+  .drop.over, .drop:focus-within { border-color:var(--ink); }
+  .drop input { position:absolute; opacity:0; width:1px; height:1px; }
+  .drop strong { display:block; font-size:16px; }
+  .drop span { color:var(--muted); font-size:13px; }
+  #status { min-height:22px; margin:12px 0; color:var(--muted); }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  th { background:var(--fill); font-size:13px; font-weight:600; }
+  td.num { text-align:right; font-variant-numeric:tabular-nums; }
+  td img { width:48px; height:48px; object-fit:cover; border:1px solid var(--line); border-radius:4px; display:block; }
+  tr.failed td { color:var(--bad); }
+  .empty { color:var(--muted); text-align:center; padding:28px 10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Expense Claim</h1>
+  <span class="pill" id="health">Checking Gemini…</span>
+</header>
+<main>
+  <label class="drop" id="drop">
+    <input type="file" id="files" accept="image/*" multiple>
+    <strong>Drop receipt photos here, or choose files</strong>
+    <span>One photo per receipt</span>
+  </label>
+  <p id="status" role="status" aria-live="polite"></p>
+  <table aria-label="Receipts">
+    <thead>
+      <tr><th>No.</th><th>Receipt</th><th>Vendor</th><th>Date</th><th>Currency</th><th>Amount</th><th>Remarks</th></tr>
+    </thead>
+    <tbody id="rows">
+      <tr id="emptyRow"><td class="empty" colspan="7">Nothing on the claim yet.</td></tr>
+    </tbody>
+  </table>
+</main>
+<script>
+const rows = document.getElementById('rows');
+const statusLine = document.getElementById('status');
+const drop = document.getElementById('drop');
+const picker = document.getElementById('files');
+let count = 0;
+
+function cell(text, className) {
+  const td = document.createElement('td');
+  td.textContent = text == null || text === '' ? '—' : String(text);
+  if (className) td.className = className;
+  return td;
+}
+
+function addRow(receipt) {
+  const empty = document.getElementById('emptyRow');
+  if (empty) empty.remove();
+  count += 1;
+  const tr = document.createElement('tr');
+  tr.append(cell(count));
+  const pic = document.createElement('td');
+  if (receipt.image_url) {
+    const img = document.createElement('img');
+    img.src = receipt.image_url;
+    img.alt = 'Receipt ' + count;
+    pic.append(img);
+  } else {
+    pic.textContent = '—';
+  }
+  tr.append(pic);
+  if (receipt.error) {
+    tr.className = 'failed';
+    const td = cell(receipt.name + ': ' + receipt.error);
+    td.colSpan = 5;
+    tr.append(td);
+  } else {
+    const amount = receipt.amount == null ? null
+      : Number(receipt.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    tr.append(cell(receipt.vendor), cell(receipt.date), cell(receipt.currency), cell(amount, 'num'), cell(receipt.remarks));
+  }
+  rows.append(tr);
+}
+
+async function readOne(file) {
+  const body = new FormData();
+  body.append('file', file);
+  try {
+    const response = await fetch('/api/extract', { method: 'POST', body });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) return { name: file.name, error: data.detail || ('Error ' + response.status) };
+    return data;
+  } catch (err) {
+    return { name: file.name, error: 'The app did not answer.' };
+  }
+}
+
+async function readAll(fileList) {
+  const files = Array.from(fileList);
+  for (let i = 0; i < files.length; i += 1) {
+    statusLine.textContent = 'Reading ' + (i + 1) + ' of ' + files.length + ': ' + files[i].name;
+    addRow(await readOne(files[i]));
+  }
+  statusLine.textContent = files.length ? 'Read ' + files.length + ' file' + (files.length === 1 ? '' : 's') + '.' : '';
+  picker.value = '';
+}
+
+picker.addEventListener('change', () => readAll(picker.files));
+['dragenter', 'dragover'].forEach((name) => drop.addEventListener(name, (event) => {
+  event.preventDefault();
+  drop.classList.add('over');
+}));
+['dragleave', 'drop'].forEach((name) => drop.addEventListener(name, (event) => {
+  event.preventDefault();
+  drop.classList.remove('over');
+}));
+drop.addEventListener('drop', (event) => readAll(event.dataTransfer.files));
+
+fetch('/api/health').then((r) => r.json()).then((h) => {
+  const pill = document.getElementById('health');
+  pill.textContent = h.gemini_key_set ? 'Gemini ready: ' + h.model : 'Gemini key missing: see README';
+  pill.className = 'pill ' + (h.gemini_key_set ? 'ok' : 'bad');
+}).catch(() => {
+  const pill = document.getElementById('health');
+  pill.textContent = 'App not reachable';
+  pill.className = 'pill bad';
+});
+</script>
+</body>
+</html>
