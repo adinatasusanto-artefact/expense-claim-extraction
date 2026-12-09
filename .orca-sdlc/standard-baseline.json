@@ -1,0 +1,9 @@
+[
+  "file-names:docs/agent-memory/INDEX.md:file name does not match ^[a-z0-9]+(-[a-z0-9]+)*\\.md$",
+  "file-names:docs/tickets/RCP-1-receipt-reading.md:file name does not match ^[a-z0-9]+(-[a-z0-9]+)*\\.md$",
+  "file-names:docs/tickets/RCP-2-rates-and-conversion.md:file name does not match ^[a-z0-9]+(-[a-z0-9]+)*\\.md$",
+  "file-names:docs/tickets/RCP-3-claim-screen.md:file name does not match ^[a-z0-9]+(-[a-z0-9]+)*\\.md$",
+  "file-names:docs/tickets/RCP-4-excel-claim-file.md:file name does not match ^[a-z0-9]+(-[a-z0-9]+)*\\.md$",
+  "file-names:docs/tickets/RCP-5-visual-finish.md:file name does not match ^[a-z0-9]+(-[a-z0-9]+)*\\.md$",
+  "layout:services.json:missing"
+]
