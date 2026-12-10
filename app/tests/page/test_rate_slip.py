@@ -240,9 +240,3 @@ def test_the_slip_sits_beside_the_work_area(page):
     assert boxes["slipLeft"] >= boxes["mainRight"]
     assert boxes["slipTop"] == boxes["mainTop"]
 
-
-def test_the_slip_moves_under_the_work_area_when_both_do_not_fit(page):
-    page.eval("document.querySelector('.layout').style.width = '390px'")
-    boxes = page.eval(BOXES)
-    assert boxes["slipTop"] >= boxes["mainBottom"]
-    assert boxes["mainWidth"] >= 300

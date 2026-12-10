@@ -9,7 +9,7 @@
   * { box-sizing: border-box; }
   body { margin:0; font:15px/1.45 Roboto, system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:#fff; }
   header { padding:14px 24px; border-bottom:1px solid var(--line); }
-  .head-row { display:flex; align-items:center; flex-wrap:wrap; gap:16px; }
+  .head-row { display:flex; align-items:center; gap:16px; }
   .field { display:flex; flex-direction:column; font-size:13px; color:var(--muted); }
   .push { margin-left:auto; }
   fieldset { margin:12px 0 0; padding:8px 12px 10px; border:1px solid var(--line); }
@@ -24,9 +24,9 @@
   .pill { font-size:13px; padding:4px 10px; border:1px solid var(--line); border-radius:999px; color:var(--muted); }
   .pill.ok { color:var(--ok); border-color:var(--ok); }
   .pill.bad { color:var(--bad); border-color:var(--bad); }
-  .layout { display:flex; flex-wrap:wrap; align-items:flex-start; gap:24px; padding:24px; }
-  main { flex:1 1 560px; min-width:0; }
-  aside { flex:0 0 320px; max-width:100%; border:1px solid var(--line); background:#fff; padding:14px 16px; font-variant-numeric:tabular-nums; }
+  .layout { display:flex; align-items:flex-start; gap:24px; padding:24px; }
+  main { flex:1; min-width:0; }
+  aside { flex:none; width:320px; border:1px solid var(--line); padding:14px 16px; font-variant-numeric:tabular-nums; }
   #slipWho, .line-sub, .line-orig, .line-error { color:var(--muted); font-size:13px; margin:0; }
   #lines { list-style:none; margin:12px 0; padding:0; }
   #lines li { display:flex; align-items:flex-start; gap:10px; padding:8px 0; border-bottom:1px solid var(--line); }
@@ -57,9 +57,8 @@
   #queue { margin:12px 0; padding:0 0 0 24px; }
   #queue li { padding:2px 0; }
   .queue-label { color:var(--muted); font-size:13px; margin:0 8px; }
-  .sheet-head { display:flex; align-items:center; flex-wrap:wrap; gap:16px; }
+  .sheet-head { display:flex; align-items:center; gap:16px; }
   #sheetMeta { color:var(--muted); font-size:13px; margin:4px 0 12px; }
-  .table-wrap { overflow-x:auto; }
   table { width:100%; border-collapse:collapse; }
   th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:middle; }
   th { background:var(--fill); font-size:13px; font-weight:600; }
@@ -168,14 +167,12 @@
       <button type="button" id="acceptAllBtn" hidden></button>
     </div>
     <p id="sheetMeta"></p>
-    <div class="table-wrap">
     <table aria-label="Receipts">
       <thead>
         <tr><th>No.</th><th>Photo</th><th>Date</th><th>Country</th><th>Category</th><th>Currency</th><th>Amount</th><th>In SGD</th><th>Checked</th></tr>
       </thead>
       <tbody id="rows"></tbody>
     </table>
-    </div>
   </section>
 </main>
 <aside aria-label="Rate slip">
