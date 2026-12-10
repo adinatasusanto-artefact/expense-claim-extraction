@@ -55,6 +55,7 @@
   .detail-fields textarea { font:inherit; }
   .file-name { color:var(--muted); font-size:13px; margin:0; }
   .group-hint { color:var(--muted); font-weight:400; margin-left:8px; }
+  .flags { font-size:13px; }
   .empty { color:var(--muted); text-align:center; padding:28px 10px; }
   .empty p { font-size:13px; margin:8px 0 0; }
 </style>
@@ -466,9 +467,71 @@ function receiptName(row) {
   return row.vendor || row.description || row.fileName;
 }
 
-// The flags of a row, in rule order. Part C fills this in.
+// The flags of a row, in rule order. A 'block' flag stops the row from being accepted; a 'look'
+// flag asks for a decision. `field` names the control the flag marks; `rate` marks rule 6.
 function flagsOf(row) {
-  return [];
+  const flags = [];
+  const block = (text, field, rate) => flags.push({ kind: 'block', text, field, rate: Boolean(rate) });
+  if (!monthOf(row.date)) block('Date missing', 'date');
+  if (!row.category) block('Pick a category', 'category');
+  if (!CURRENCY_CODE.test(row.currency)) block('Currency missing', 'currency');
+  if (!(row.amount > 0)) block('Amount missing', 'amount');
+  if (!row.description.trim()) block('Description missing: open the photo', 'description');
+  const converted = conversion(row);
+  if (converted.state === 'error') block('No Bank Indonesia rate for ' + converted.code, 'currency', true);
+  if (!row.country) flags.push({ kind: 'look', text: 'Country not set', field: null, rate: false });
+  return flags;
+}
+
+function onlyRateFlags(flags) {
+  return flags.filter((flag) => flag.kind === 'block').every((flag) => flag.rate);
+}
+
+// Moves a row between the groups. A row that holds the keyboard focus is left where it is.
+function regroup(row, seen) {
+  if (row.group === 'ok') {
+    if (seen.blocked) {
+      row.group = 'look';
+      row.rateOnly = !row.touched && onlyRateFlags(seen.flags);
+    } else if (seen.flags.length && !row.checked && !row.touched) {
+      row.group = 'look';
+      row.rateOnly = false;
+    }
+  } else if (row.rateOnly && !row.touched && !seen.flags.length) {
+    // It moved up only for a rate that has now arrived: back down by itself.
+    row.group = 'ok';
+    row.rateOnly = false;
+  }
+}
+
+function rowHolding(node) {
+  return state.rows.find((row) => row.el.tr.contains(node) || (row.el.detail && row.el.detail.contains(node)));
+}
+
+// Where focus goes in a row under "Needs a look": its Accept button, else its first invalid field, else its photo.
+function focusLookRow(row) {
+  const parts = row.el;
+  if (!parts.accept.disabled) {
+    parts.accept.focus();
+    return;
+  }
+  const invalid = [parts.date, parts.category, parts.currency, parts.amount]
+    .find((control) => control.getAttribute('aria-invalid') === 'true');
+  (invalid || parts.photo).focus();
+}
+
+function acceptRow(row) {
+  const index = state.rows.indexOf(row);
+  row.checked = true;
+  row.separate = true;
+  row.group = 'ok';
+  row.rateOnly = false;
+  setStatus('No. ' + (index + 1) + ' accepted.');
+  render();
+  const look = state.rows.filter((other) => other.group === 'look');
+  const next = look.find((other) => state.rows.indexOf(other) > index) || look[0];
+  if (next) focusLookRow(next);
+  else ($('acceptAllBtn').hidden ? $('sheet').querySelector('h2') : $('acceptAllBtn')).focus();
 }
 
 function currentClaimMonth() {
@@ -658,7 +721,9 @@ function joinTable(entry, data) {
   };
   buildRow(row);
   state.rows.push(row);
-  row.group = flagsOf(row).length ? 'look' : 'ok';
+  const flags = flagsOf(row);
+  row.group = flags.length ? 'look' : 'ok';
+  row.rateOnly = flags.length > 0 && flags.every((flag) => flag.rate);
 }
 
 function edited(row) {
@@ -688,9 +753,11 @@ function buildRow(row) {
   const sgd = el('td', { class: 'sgd num' });
   const tick = el('input', { type: 'checkbox' });
   const remove = el('button', { type: 'button', class: 'remove', text: 'Remove' });
-  const check = el('td', { class: 'check' }, tick, ' ', remove);
+  const accept = el('button', { type: 'button', class: 'accept', hidden: '' });
+  const flags = el('div', { class: 'flags' });
+  const check = el('td', { class: 'check' }, tick, accept, ' ', remove);
   const tr = el('tr', { class: 'receipt' }, no, el('td', {}, photo), el('td', {}, date), el('td', {}, country),
-    el('td', {}, category), el('td', {}, currency), el('td', {}, amount), sgd, check);
+    el('td', {}, category, flags), el('td', {}, currency), el('td', {}, amount), sgd, check);
 
   date.addEventListener('input', () => { row.date = date.value; edited(row); });
   country.addEventListener('change', () => { row.country = country.value; edited(row); });
@@ -728,8 +795,9 @@ function buildRow(row) {
   });
 
   remove.addEventListener('click', () => removeRow(row));
+  accept.addEventListener('click', () => acceptRow(row));
 
-  row.el = { tr, no, photo, date, country, category, currency, amount, sgd, check, tick, remove };
+  row.el = { tr, no, photo, date, country, category, currency, amount, sgd, check, tick, remove, accept, flags };
 }
 
 function labelled(label, control) {
@@ -781,13 +849,17 @@ function placeNodes(parent, wanted) {
   anchor.after(...wanted.slice(at + 1));
 }
 
+// The row focus is leaving right now; render() treats it as no longer focused.
+let leavingRow = null;
+
 function renderRows() {
+  const holder = rowHolding(document.activeElement);
+  const focused = holder === leavingRow ? null : holder;
   state.rows.forEach((row, index) => {
     const no = index + 1;
     const name = receiptName(row);
     const parts = row.el;
     parts.tr.dataset.no = no;
-    parts.tr.dataset.group = row.group;
     parts.no.textContent = twoDigits(no);
     parts.photo.setAttribute('aria-label', 'Photo and remarks, No. ' + no + ', ' + name);
     parts.date.setAttribute('aria-label', 'Date, No. ' + no);
@@ -796,7 +868,23 @@ function renderRows() {
     parts.currency.setAttribute('aria-label', 'Currency, No. ' + no);
     parts.amount.setAttribute('aria-label', 'Amount, No. ' + no);
     const seen = review(row);
+    if (row !== focused) regroup(row, seen);
+    parts.tr.dataset.group = row.group;
     parts.sgd.textContent = conversionText(seen.converted);
+    parts.flags.textContent = seen.flags.map((flag) => flag.text).join(' · ');
+    if (seen.flags.length) parts.flags.dataset.kind = seen.blocked ? 'block' : 'look';
+    else delete parts.flags.dataset.kind;
+    for (const field of ['date', 'category', 'currency', 'amount', 'description']) {
+      if (!parts[field]) continue;
+      if (seen.flags.some((flag) => flag.field === field)) parts[field].setAttribute('aria-invalid', 'true');
+      else parts[field].removeAttribute('aria-invalid');
+    }
+    const inLook = row.group === 'look';
+    parts.tick.hidden = inLook;
+    parts.accept.hidden = !inLook;
+    parts.accept.textContent = seen.duplicate && seen.flags.length === 1 ? 'Keep both' : 'Accept';
+    parts.accept.setAttribute('aria-label', parts.accept.textContent + ', No. ' + no);
+    parts.accept.disabled = seen.blocked || seen.converted.state !== 'ok';
     parts.remove.setAttribute('aria-label', 'Remove No. ' + no + ', ' + name);
     parts.tick.setAttribute('aria-label', 'Checked, No. ' + no + ', ' + name);
     parts.tick.checked = showsChecked(row, seen);
@@ -840,7 +928,19 @@ function downloadState() {
   return { disabled: false, label: 'Download · ' + counted(count, 'receipt') };
 }
 
+let rendering = false;
+
 function render() {
+  if (rendering) return;
+  rendering = true;
+  try {
+    renderAll();
+  } finally {
+    rendering = false;
+  }
+}
+
+function renderAll() {
   renderQueue();
   renderRows();
   $('emptyState').hidden = state.rows.length > 0;
@@ -866,6 +966,14 @@ $('business_director').addEventListener('input', showSignOff);
 $('director').addEventListener('input', showSignOff);
 $('chooseBtn').addEventListener('click', () => $('files').click());
 $('acceptAllBtn').addEventListener('click', acceptAll);
+// A row waits with its move to another group until the keyboard focus has left it.
+$('rows').addEventListener('focusout', (event) => {
+  const row = rowHolding(event.target);
+  if (!row || rendering || rowHolding(event.relatedTarget) === row) return;
+  leavingRow = row;
+  render();
+  leavingRow = null;
+});
 $('files').addEventListener('change', () => {
   const chosen = [...$('files').files];
   $('files').value = '';
