@@ -5,6 +5,8 @@ import pytest
 from openpyxl import load_workbook
 from PIL import Image as PILImage
 
+import bi_rates
+import convert
 import lists
 import xlsx_writer
 from xlsx_writer import Claim, ClaimHeader
@@ -170,3 +172,59 @@ def test_write_claim_writes_one_row(tmp_path, jpeg):
     out = xlsx_writer.write_claim(TEMPLATE, tmp_path / "out.xlsx", claim(), jpeg)
     ws = load_workbook(out)["Expenses"]
     assert (ws["A12"].value, ws["C12"].value, ws["A13"].value) == (1, "Transport", None)
+
+
+def no_lookup(*args, **kwargs):
+    raise AssertionError("a rate was looked up")
+
+
+def test_rate_table_from_the_committed_cache(tmp_path, jpeg, monkeypatch):
+    seen, original = [], convert.rate_per_target
+
+    def recording(currency, target, year, month):
+        seen.append((year, month))
+        return original(currency, target, year, month)
+
+    monkeypatch.setattr(convert, "rate_per_target", recording)
+    ws = load_workbook(xlsx_writer.write_claims(TEMPLATE, tmp_path / "out.xlsx", alex_items(jpeg), HEADER))["Expenses"]
+    # openpyxl saves a number with 16 significant digits, so the reloaded MYR rate is compared within 1e-12.
+    assert [(ws[f"H{r}"].value, ws[f"I{r}"].value) for r in (2, 3, 4)] == [
+        ("SGD", 1), ("IDR", 14143.4), ("MYR", pytest.approx(14143.4 / 4436.59, rel=1e-12))]
+    assert type(ws["I2"].value) is int
+    assert round(ws["I4"].value, 9) == 3.187898814
+    assert all(ws[f"I{r}"].number_format == "#,##0.0000" for r in (2, 3, 4))
+    assert ws["H1"].value is None
+    assert all(ws[f"{c}{r}"].value is None for c in "HI" for r in range(5, 10))
+    assert (ws["G11"].value, ws["G67"].value) == ("Amount in SGD", "Total SGD")
+    assert seen and set(seen) == {(2026, 9)}
+
+
+def test_sgd_only_claim_for_sg_writes_rate_1_and_looks_nothing_up(tmp_path, jpeg, monkeypatch):
+    monkeypatch.setattr(convert, "rate_per_target", no_lookup)
+    monkeypatch.setattr(bi_rates, "monthly_sell_rate", no_lookup)
+    ws = load_workbook(xlsx_writer.write_claims(TEMPLATE, tmp_path / "out.xlsx", [(sgd_claim(), jpeg)]))["Expenses"]
+    assert (ws["H2"].value, ws["I2"].value, ws["H3"].value) == ("SGD", 1, None)
+    assert type(ws["I2"].value) is int
+
+
+def test_rate_table_orders_target_payout_then_receipt_currencies(tmp_path, jpeg, monkeypatch):
+    monkeypatch.setattr(convert, "rate_per_target", lambda currency, target, year, month: 2.0)
+    items = [(claim(office="MY", actual_currency=currency), jpeg) for currency in ("USD", "rm", "IDR")]
+    ws = load_workbook(xlsx_writer.write_claims(TEMPLATE, tmp_path / "out.xlsx", items))["Expenses"]
+    assert [ws[f"H{r}"].value for r in range(2, 7)] == ["SGD", "MYR", "IDR", "USD", None]
+    assert [ws[f"I{r}"].value for r in range(2, 7)] == [1, 2.0, 2.0, 2.0, None]
+
+
+def test_more_than_8_currencies_are_refused_before_any_lookup(tmp_path, jpeg, monkeypatch):
+    monkeypatch.setattr(convert, "rate_per_target", no_lookup)
+    items = [(claim(actual_currency=currency), jpeg) for currency in ("USD", "MYR", "EUR", "GBP", "AUD", "JPY", "CNY")]
+    with pytest.raises(ValueError) as error:
+        xlsx_writer.write_claims(TEMPLATE, tmp_path / "out.xlsx", items, HEADER)
+    assert str(error.value) == "9 currencies need rates, but the template's rate table (H2:I9) holds 8."
+    assert list(tmp_path.glob("*.xlsx")) == []
+
+
+def test_a_currency_without_a_rate_fails_before_any_file_is_written(tmp_path, jpeg):
+    with pytest.raises(bi_rates.UnsupportedCurrency):
+        xlsx_writer.write_claims(TEMPLATE, tmp_path / "out.xlsx", [(claim(actual_currency="INR"), jpeg)], HEADER)
+    assert list(tmp_path.glob("*.xlsx")) == [] and list(tmp_path.glob(".claim-*")) == []

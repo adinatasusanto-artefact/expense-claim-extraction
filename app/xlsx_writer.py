@@ -72,6 +72,8 @@ class ClaimHeader:
 FIRST_ROW, LAST_ROW = 12, 65
 MAX_CLAIMS = LAST_ROW - FIRST_ROW + 1
 RECEIPTS_NOTE = "In 'Receipt' tab"
+RATE_ROWS = range(2, 10)          # Expenses!H2:I9
+RATE_FORMAT = "#,##0.0000"
 
 
 def write_claims(template_path, output_path, items: list[tuple[Claim, str | os.PathLike]],
@@ -88,13 +90,14 @@ def write_claims(template_path, output_path, items: list[tuple[Claim, str | os.P
             f"{len(items)} claims exceed the template's data range (rows {FIRST_ROW}-{LAST_ROW}, {MAX_CLAIMS} max)")
     header = header or ClaimHeader.from_first_claim(items[0][0])
     claims = [claim for claim, _ in items]
+    rates = _rate_table(header, claims)
     output_path = Path(output_path)
     descriptor, temporary = tempfile.mkstemp(dir=output_path.parent, prefix=".claim-", suffix=".xlsx")
     os.close(descriptor)
     try:
         shutil.copyfile(template_path, temporary)
         workbook = load_workbook(temporary)
-        _fill_expenses(workbook["Expenses"], header, claims)
+        _fill_expenses(workbook["Expenses"], header, claims, rates)
         if "Expenses_for_Glints" in workbook.sheetnames:
             _fill_header(workbook["Expenses_for_Glints"], header)
         workbook.save(temporary)
@@ -109,6 +112,21 @@ def write_claim(template_path, output_path, claim: Claim, receipt_image_path,
                 header: ClaimHeader | None = None) -> Path:
     """A claim of one receipt."""
     return write_claims(template_path, output_path, [(claim, receipt_image_path)], header)
+
+
+def _rate_table(header: ClaimHeader, claims: list[Claim]) -> list[tuple[str, int | float]]:
+    """The rows of Expenses!H2:I9: each currency with its units per 1 unit of the target currency.
+
+    The target comes first, then the payout currency, then the receipts' currencies by code.
+    """
+    target = header.target_currency
+    codes = list(dict.fromkeys(
+        [target, header.payout_currency, *sorted(convert.code(claim.actual_currency) for claim in claims)]))
+    if len(codes) > len(RATE_ROWS):
+        raise ValueError(
+            f"{len(codes)} currencies need rates, but the template's rate table (H2:I9) holds {len(RATE_ROWS)}.")
+    return [(code, 1 if code == target
+             else convert.rate_per_target(code, target, header.claim_year, header.claim_month)) for code in codes]
 
 
 def _fill_header(ws, header: ClaimHeader) -> None:
@@ -140,8 +158,17 @@ def _write_row(ws, row: int, values: list) -> None:
         ws.cell(row=row, column=column, value=value)
 
 
-def _fill_expenses(ws, header: ClaimHeader, claims: list[Claim]) -> None:
+def _fill_expenses(ws, header: ClaimHeader, claims: list[Claim], rates: list[tuple[str, int | float]]) -> None:
     _fill_header(ws, header)
+    ws["H1"] = None
+    for row in RATE_ROWS:
+        ws[f"H{row}"] = ws[f"I{row}"] = None
+    for row, (code, rate) in zip(RATE_ROWS, rates):
+        ws[f"H{row}"] = code
+        ws[f"I{row}"] = rate
+        ws[f"I{row}"].number_format = RATE_FORMAT
+    ws["G11"] = f"Amount in {header.target_currency}"
+    ws["G67"] = f"Total {header.target_currency}"
     for row, claim in enumerate(claims, start=FIRST_ROW):
         _write_row(ws, row, [
             *_shared_values(row - FIRST_ROW + 1, claim),
