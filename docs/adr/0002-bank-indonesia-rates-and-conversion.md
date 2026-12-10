@@ -1,12 +1,11 @@
 # 0002. Bank Indonesia Sell rates through a cached browser reader, converted as floats
 
-## Status
-accepted 2026-12-10
+Status: accepted 2026-12-10
 
-## Context
+Context:
 The claim converts every receipt to SGD at a rate an auditor can look up: the highest daily rate in Bank Indonesia's Kurs Transaksi Sell column for the claim month. Bank Indonesia publishes no API, and its page refuses headless and bundled-Chromium connections. Ticket RCP-2 (story RCPAS-2) fixes the constants, signatures, error texts and HTTP shape. The later page (RCPAS-3) and Excel writer (RCPAS-4) depend on them. The repository predates the code standard (`docs/conventions/code-standard.md`, mode `report`). It is a flat `app/` with no `contracts/`, no logging setup, and FastAPI `{"detail": ...}` errors.
 
-## Decision
+Decision:
 1. Two flat modules in `app/`, following the pattern of `vision.py` rather than the standard's module tree:
    - `bi_rates.py`: the rate source, the caches and the rate rule.
    - `convert.py`: the claim month, the conversion and the rate table value.
@@ -24,10 +23,9 @@ The claim converts every receipt to SGD at a rate an auditor can look up: the hi
    - The route lives at `/api/rates`, not `/api/v1/rates`. This matches the existing routes, and the RCPAS-3 page reads `detail`.
 7. This story adds no structured logging and no `contracts/` entry. The app has neither yet, and the 502 `detail` tells the user the cause.
 
-## Consequences
+Consequences:
 - Bank Indonesia's page is read once per machine for a closed month, which is then served from the file. The running month is read again on the first lookup of each day.
 - A live lookup opens a visible Chrome window on the user's machine and takes seconds. The scraper cannot run in a container or in CI, which is out of scope.
 - If Bank Indonesia changes its page, the fetch fails with the ticket's "page structure may have changed" error rather than returning a wrong rate.
 - The running app may add months to the tracked cache file. Commit them only on purpose.
 - A later move to `Decimal`, problem+json or `/api/v1` changes what RCPAS-3 and RCPAS-4 consume, and needs its own ADR.
-- The ADR index `docs/adr/README.md` arrives with PR #8 (RCPAS-1), together with `docs/adr/0001-template-lists-and-pdf-rendering.md`. Once both PRs are on `pilot/andri`, the index gets a row for 0002.
