@@ -228,3 +228,34 @@ def test_a_currency_without_a_rate_fails_before_any_file_is_written(tmp_path, jp
     with pytest.raises(bi_rates.UnsupportedCurrency):
         xlsx_writer.write_claims(TEMPLATE, tmp_path / "out.xlsx", [(claim(actual_currency="INR"), jpeg)], HEADER)
     assert list(tmp_path.glob("*.xlsx")) == [] and list(tmp_path.glob(".claim-*")) == []
+
+
+def test_glints_rows_match_expenses_and_add_the_payout_amount(tmp_path, jpeg):
+    wb = load_workbook(xlsx_writer.write_claims(TEMPLATE, tmp_path / "out.xlsx", alex_items(jpeg), HEADER))
+    ex, gl = wb["Expenses"], wb["Expenses_for_Glints"]
+    for row in (12, 13):
+        assert [gl[f"{c}{row}"].value for c in "ABCDEF"] == [ex[f"{c}{row}"].value for c in "ABCDEF"]
+    assert gl["I12"].value == gl["J12"].value == "Client A"
+    assert (gl["K12"].value, gl["L12"].value, gl["M12"].value) == ("Project A", "PRJ-0001", "Yes to client")
+    assert gl["O12"].value == ex["N12"].value
+    assert gl["G12"].value == '=IF(E12="","",F12/INDEX(Expenses!$I$2:$I$9,MATCH(E12,Expenses!$H$2:$H$9,0)))'
+    assert gl["H12"].value == '=IF(G12="","",G12*INDEX(Expenses!$I$2:$I$9,MATCH("IDR",Expenses!$H$2:$H$9,0)))'
+    assert gl["H13"].value == '=IF(G13="","",G13*INDEX(Expenses!$I$2:$I$9,MATCH("IDR",Expenses!$H$2:$H$9,0)))'
+    assert [gl[c].value for c in ("G11", "H11", "G67", "H67")] == [
+        "Amount in SGD", "Amount in IDR", "Total SGD", "Total IDR"]
+
+
+def test_other_entity_lands_in_expenses_m_and_glints_n(tmp_path, jpeg):
+    item = sgd_claim(chargeable="Yes to other entity", chargeable_other_entity="Entity B")
+    wb = load_workbook(xlsx_writer.write_claims(TEMPLATE, tmp_path / "out.xlsx", [(item, jpeg)]))
+    assert wb["Expenses"]["M12"].value == wb["Expenses_for_Glints"]["N12"].value == "Entity B"
+
+
+def test_a_template_without_the_glints_sheet_fills_expenses_only(tmp_path, jpeg):
+    def no_glints(workbook):
+        del workbook["Expenses_for_Glints"]
+
+    wb = load_workbook(xlsx_writer.write_claims(changed_template(tmp_path, no_glints), tmp_path / "out.xlsx",
+                                                [(sgd_claim(), jpeg)]))
+    assert wb["Expenses"]["C12"].value == "Transport"
+    assert wb.sheetnames == ["Expenses", "Receipt", "Lists"]

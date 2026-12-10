@@ -99,7 +99,7 @@ def write_claims(template_path, output_path, items: list[tuple[Claim, str | os.P
         workbook = load_workbook(temporary)
         _fill_expenses(workbook["Expenses"], header, claims, rates)
         if "Expenses_for_Glints" in workbook.sheetnames:
-            _fill_header(workbook["Expenses_for_Glints"], header)
+            _fill_glints(workbook["Expenses_for_Glints"], header, claims)
         workbook.save(temporary)
         os.replace(temporary, output_path)
     except BaseException:
@@ -174,4 +174,21 @@ def _fill_expenses(ws, header: ClaimHeader, claims: list[Claim], rates: list[tup
             *_shared_values(row - FIRST_ROW + 1, claim),
             f'=IF(E{row}="","",F{row}/INDEX($I$2:$I$9,MATCH(E{row},$H$2:$H$9,0)))',
             claim.category, claim.client or None, claim.project or None, claim.project_code or None,
+            claim.chargeable or None, claim.chargeable_other_entity or None, claim.remarks or None])
+
+
+def _fill_glints(ws, header: ClaimHeader, claims: list[Claim]) -> None:
+    """The client variant: the same rows, plus the amount in the payout currency."""
+    _fill_header(ws, header)
+    payout = header.payout_currency
+    ws["G11"] = f"Amount in {header.target_currency}"
+    ws["H11"] = f"Amount in {payout}"
+    ws["G67"] = f"Total {header.target_currency}"
+    ws["H67"] = f"Total {payout}"
+    for row, claim in enumerate(claims, start=FIRST_ROW):
+        _write_row(ws, row, [
+            *_shared_values(row - FIRST_ROW + 1, claim),
+            f'=IF(E{row}="","",F{row}/INDEX(Expenses!$I$2:$I$9,MATCH(E{row},Expenses!$H$2:$H$9,0)))',
+            f'=IF(G{row}="","",G{row}*INDEX(Expenses!$I$2:$I$9,MATCH("{payout}",Expenses!$H$2:$H$9,0)))',
+            claim.client or None, claim.client or None, claim.project or None, claim.project_code or None,
             claim.chargeable or None, claim.chargeable_other_entity or None, claim.remarks or None])
