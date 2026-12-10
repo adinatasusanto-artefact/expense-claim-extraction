@@ -109,7 +109,7 @@ def test_document_and_pages_are_closed_after_rendering(monkeypatch):
         def __getitem__(self, index):
             page = super().__getitem__(index)
             close = page.close
-            page.close = lambda: closed.append("page") or close()
+            page.close = lambda **kwargs: closed.append("page") or close(**kwargs)
             return page
 
     monkeypatch.setattr(pdf_pages.pdfium, "PdfDocument", Spy)

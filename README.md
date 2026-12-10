@@ -48,8 +48,10 @@ GEMINI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
 
 | Path | What it holds |
 |---|---|
-| `app/main.py` | FastAPI app: `GET /`, `GET /api/health`, `POST /api/extract`, `GET /api/receipts/{id}/image` |
+| `app/main.py` | FastAPI app: `GET /`, `GET /api/health`, `GET /api/categories`, `GET /api/countries`, `GET /api/chargeable-options`, `GET /api/lists`, `POST /api/extract`, `GET /api/receipts/{id}/image` |
 | `app/vision.py` | the Gemini call and the parser for its answer |
+| `app/lists.py` | the template's dropdown lists: fixed categories, countries, Chargeable options and office currencies, plus clients, projects and Validated by read from the template |
+| `app/pdf_pages.py` | renders the first 3 pages of a PDF receipt as images with pypdfium2 |
 | `app/static/index.html` | the page |
 | `app/tests/` | pytest suite; the Gemini call is stubbed and any network call fails the test |
 | `template/expense-claim-template.xlsx` | blank claim form: sheets Expenses, Expenses_for_Glints, Receipt, Lists |
