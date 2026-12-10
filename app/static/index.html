@@ -273,6 +273,25 @@ function monthSpan(dates) {
   return oneYear ? listed + ' ' + months[0].slice(0, 4) : listed;
 }
 
+// The file name of a Content-Disposition header: `filename*` first, then `filename`.
+function downloadName(header) {
+  const value = header || '';
+  const encoded = /filename\*=utf-8''([^;]+)/i.exec(value);
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded[1]);
+    } catch (err) {
+      // not percent-encoded after all: the plain name or the fallback serves
+    }
+  }
+  const plain = /filename="([^"]+)"/i.exec(value);
+  return plain ? plain[1] : 'claim.xlsx';
+}
+
+function trimmedOrNull(value) {
+  return String(value == null ? '' : value).trim() || null;
+}
+
 function signOffText(business, director) {
   const missing = [];
   if (!business.trim()) missing.push('Business Director');
@@ -772,6 +791,7 @@ function joinTable(entry, data) {
   const amount = data.amount == null ? null : Number(data.amount);
   const row = {
     id: nextRowId++,
+    receiptId: data.receipt_id,
     fileName: entry.name,
     sha: entry.sha,
     picture: fromPdf ? data.image_url : URL.createObjectURL(entry.file),
@@ -1163,6 +1183,42 @@ function renderRows() {
   }
   nodes.push(...ok.flatMap(nodesOf));
   placeNodes($('rows'), nodes);
+}
+
+// ---- Download ----
+
+// The body of POST /api/claims: the header, and every row in claim order with the header's shared fields.
+function claimRequest() {
+  const field = (id) => trimmedOrNull($(id).value);
+  const otherEntity = Boolean(state.lists) && $('chargeable').value === state.lists.chargeable[1];
+  const shared = {
+    client: field('client'),
+    project: field('project'),
+    project_code: field('project_code'),
+    chargeable: field('chargeable'),
+    chargeable_other_entity: otherEntity ? field('chargeable_other_entity') : null,
+  };
+  return {
+    employee_name: $('employee_name').value.trim(),
+    office: $('office').value,
+    claim_month: currentClaimMonth(),
+    target_currency: 'SGD',
+    payout_currency: $('payout_currency').value,
+    validated_by: $('validated_by').value.trim(),
+    business_director: field('business_director'),
+    director: field('director'),
+    items: state.rows.map((row) => ({
+      receipt_id: row.receiptId,
+      receipt_date: row.date,
+      description: row.description.trim(),
+      country_of_booking: row.country || null,
+      actual_currency: currencyCode(row.currency),
+      amount_actual: row.amount,
+      category: row.category,
+      remarks: trimmedOrNull(row.remarks),
+      ...shared,
+    })),
+  };
 }
 
 function downloadState() {
