@@ -35,6 +35,11 @@
   .line-desc, .line-value { display:block; }
   .line-sub, .line-orig, .line-error { display:block; }
   .line-money { text-align:right; }
+  #lines li[data-state="error"] .line-value { color:var(--bad); }
+  .total-line { display:flex; justify-content:space-between; gap:16px; margin:12px 0 0; font-weight:600; }
+  #totalNote { color:var(--muted); font-size:13px; margin:8px 0 0; min-height:20px; }
+  #totalNote.bad { color:var(--bad); }
+  #sheetTotal { font-variant-numeric:tabular-nums; }
   h3 { font-size:13px; font-weight:600; margin:16px 0 8px; }
   #rates { margin:0; }
   #rates dt { font-size:13px; color:var(--muted); margin-top:8px; }
@@ -157,6 +162,7 @@
   <section id="sheet" hidden>
     <div class="sheet-head">
       <h2 tabindex="-1">Receipts</h2>
+      <span id="sheetTotal">TOTAL SGD 0.00</span>
       <button type="button" id="acceptAllBtn" hidden></button>
     </div>
     <p id="sheetMeta"></p>
@@ -177,6 +183,9 @@
   <dl id="rates"></dl>
   <p class="empty" id="ratesEmpty">Rates appear here once a receipt needs converting.</p>
   <p class="slip-note">Highest daily BI Sell rate in the claim month, for every receipt, cross-rated through IDR.</p>
+  <p class="total-line"><span id="totalCur">TOTAL SGD</span> <span id="total">0.00</span></p>
+  <p class="total-line" id="payTotal" hidden><span id="payLabel"></span> <span id="payValue"></span></p>
+  <p id="totalNote"></p>
 </aside>
 </div>
 <script>
@@ -1018,9 +1027,53 @@ function renderRates(month) {
   }));
 }
 
+// The note under the totals; the first situation that holds wins.
+function totalNote(states) {
+  const count = (state) => states.filter((other) => other === state).length;
+  const error = count('error');
+  const incomplete = count('incomplete');
+  const pending = count('pending');
+  if (error) return { text: 'Excludes ' + counted(error, 'receipt') + ' without a Bank Indonesia rate.', kind: 'bad' };
+  if (incomplete) {
+    return { text: 'Excludes ' + counted(incomplete, 'receipt') + ' missing a date, currency or amount.', kind: 'bad' };
+  }
+  if (pending) return { text: 'Waiting for ' + counted(pending, 'conversion') + '.' };
+  if (!states.length) return { text: '' };
+  const open = state.rows.filter((row) => !isDone(row)).length;
+  return { text: counted(states.length, 'receipt') + ' · '
+    + (open ? open + ' still to check' : 'all checked · ready to download') };
+}
+
+// The total in the "Reimburse in" currency: total * rate(SGD) / rate(payout), with rate(IDR) = 1.
+function payoutText(total, payout, month) {
+  const target = rateFor('SGD', month);
+  const own = rateFor(payout, month);
+  if (target.status === 'error' || own.status === 'error') return 'no rate';
+  if (target.status === 'loading' || own.status === 'loading') return 'rate…';
+  return formatAmount(total * target.rate / own.rate, payout);
+}
+
+function renderTotals(month) {
+  const conversions = state.rows.map(conversion);
+  // Unrounded values are summed, so the figure equals the Total cell of the claim file.
+  const total = conversions.reduce((sum, converted) => sum + (converted.state === 'ok' ? converted.value : 0), 0);
+  $('total').textContent = formatNumber(total, 2);
+  $('sheetTotal').textContent = 'TOTAL SGD ' + formatNumber(total, 2);
+  const payout = $('payout_currency').value;
+  $('payTotal').hidden = payout === 'SGD' || !state.rows.length || !month;
+  if (!$('payTotal').hidden) {
+    $('payLabel').textContent = 'REIMBURSED IN ' + payout;
+    $('payValue').textContent = payoutText(total, payout, month);
+  }
+  const note = totalNote(conversions.map((converted) => converted.state));
+  $('totalNote').textContent = note.text;
+  $('totalNote').className = note.kind || '';
+}
+
 function renderSlip() {
   const month = currentClaimMonth();
   renderRates(month);
+  renderTotals(month);
   $('slipMonth').textContent = month ? 'CLAIM · ' + monthLabel(month).toUpperCase() : 'CLAIM';
   $('slipWho').textContent = ($('employee_name').value.trim().toUpperCase() || 'EMPLOYEE') + ' · '
     + $('office').value + ' OFFICE';

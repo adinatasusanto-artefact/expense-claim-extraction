@@ -143,3 +143,85 @@ def test_a_loading_rate_row_says_it_is_reading_bank_indonesia(page, shop, add_re
     assert rate_row(page, "IDR Oct 2026") == ["base currency", " ", 0]
     page.release(RATES)
     page.expect_text("#rates dd:nth-of-type(2) .rate-small", "10,000 IDR = 0.7014 SGD")
+
+
+def test_totals_reimbursed_line_and_note_for_a_checked_claim(page, shop, add_receipts):
+    add_receipts(*claim(shop))
+    page.click("#acceptAllBtn")
+    page.expect_text("#total", "20.40")
+    assert page.text("#totalCur") == "TOTAL SGD"
+    assert (page.text("#payLabel"), page.text("#payValue")) == ("REIMBURSED IN IDR", "290,865")
+    assert page.text("#totalNote") == "2 receipts · all checked · ready to download"
+    assert "bad" not in (page.attr("#totalNote", "class") or "")
+
+
+def test_reimbursed_line_hides_when_paid_back_in_sgd(page, shop, add_receipts):
+    assert not page.visible("#payTotal")
+    add_receipts(*claim(shop))
+    page.expect("#payTotal", "visible")
+    page.select("#payout_currency", "SGD")
+    page.expect("#payTotal", "hidden")
+    page.select("#payout_currency", "MYR")
+    page.expect_text("#payValue", "64.80")
+    assert page.text("#payLabel") == "REIMBURSED IN MYR"
+    for no in (1, 2):
+        page.fill(f'[aria-label="Date, No. {no}"]', "")
+    page.expect("#payTotal", "hidden")
+
+
+def test_the_reimbursed_value_waits_for_its_rate_and_names_a_missing_one(page, shop, add_receipts):
+    add_receipts(*claim(shop))
+    page.expect_text("#payValue", "290,865")
+    page.hold(RATES)
+    page.select("#payout_currency", "USD")
+    page.expect_text("#payValue", "rate…")
+    page.release(RATES)
+    page.expect_text("#payValue", "no rate")
+
+
+def test_sheet_header_total_equals_the_slip_total(page, shop, add_receipts):
+    page.fill("#employee_name", "Alex Tan")
+    page.select("#office", "SG")
+    add_receipts(*claim(shop))
+    page.expect_text("#sheetTotal", "TOTAL SGD 20.40")
+    assert page.text("#sheetTotal") == "TOTAL SGD " + page.text("#total")
+    assert page.text("#slipMonth") == "CLAIM · OCT 2026"
+    assert page.text("#slipWho") == "ALEX TAN · SG OFFICE"
+
+
+def test_an_inr_receipt_prints_no_rate_and_is_left_out_of_the_total(page, shop, add_receipts):
+    add_receipts(*claim(shop),
+                 {**shop, "vendor": "Bazaar", "currency": "INR", "amount": 500.0, "country_of_booking": "India"})
+    third = "#lines li:nth-child(3)"
+    page.expect_text(f"{third} .line-value", "no rate")
+    assert page.attr(third, "data-state") == "error"
+    assert page.eval("getComputedStyle(document.querySelector('#lines li:nth-child(3) .line-value')).color") == (
+        "rgb(179, 38, 30)")
+    assert page.text(f"{third} .line-error") == "No Bank Indonesia rate. Remove it or convert by hand."
+    assert not page.visible("#lines li:nth-child(1) .line-error")
+    assert rate_row(page, "INR Oct 2026") == [
+        "Bank Indonesia Kurs Transaksi does not quote 'INR'; enter its rate manually.", "", 0]
+    assert page.text("#totalNote") == "Excludes 1 receipt without a Bank Indonesia rate."
+    assert "bad" in page.attr("#totalNote", "class")
+    assert page.text("#total") == "20.40"
+    assert page.text("#sheetTotal") == "TOTAL SGD 20.40"
+
+
+def test_total_sums_unrounded_amounts(page, shop, add_receipts):
+    add_receipts(*({**shop, "amount": 1.0, "date": f"2026-10-0{day}"} for day in (5, 6, 7)))
+    page.expect_text("#lines li:nth-child(3) .line-value", "0.31")
+    assert page.texts("#lines .line-value") == ["0.31", "0.31", "0.31"]
+    assert page.text("#total") == "0.94"
+
+
+def test_total_note_names_pending_open_and_incomplete_rows(page, shop, add_receipts):
+    assert page.text("#totalNote") == ""
+    assert page.text("#total") == "0.00"
+    page.hold(RATES)
+    add_receipts(shop)
+    page.expect_text("#totalNote", "Waiting for 1 conversion.")
+    page.release(RATES)
+    page.expect_text("#totalNote", "1 receipt · 1 still to check")
+    page.fill('[aria-label="Amount, No. 1"]', "")
+    assert page.text("#totalNote") == "Excludes 1 receipt missing a date, currency or amount."
+    assert "bad" in page.attr("#totalNote", "class")
