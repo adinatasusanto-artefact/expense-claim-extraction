@@ -259,3 +259,19 @@ def test_a_template_without_the_glints_sheet_fills_expenses_only(tmp_path, jpeg)
                                                 [(sgd_claim(), jpeg)]))
     assert wb["Expenses"]["C12"].value == "Transport"
     assert wb.sheetnames == ["Expenses", "Receipt", "Lists"]
+
+
+def test_long_values_widen_their_columns_and_short_ones_keep_the_template_width(tmp_path, jpeg):
+    item = claim(client="Client A", project="Project A", project_code="PRJ-0001", remarks="R" * 82)
+    wb = load_workbook(xlsx_writer.write_claims(TEMPLATE, tmp_path / "out.xlsx", [(item, jpeg)], HEADER))
+    ex, gl = wb["Expenses"].column_dimensions, wb["Expenses_for_Glints"].column_dimensions
+    assert ex["N"].width == 84 and gl["O"].width == 84
+    assert (ex["I"].width, ex["K"].width) == (12.7, 31.1)     # template widths above longest + 2
+    assert (ex["J"].width, gl["J"].width, gl["K"].width) == (11, 10, 11)  # no template width: 8.43
+
+
+def test_a_column_never_grows_past_120(tmp_path, jpeg):
+    wb = load_workbook(xlsx_writer.write_claims(TEMPLATE, tmp_path / "out.xlsx", [(claim(remarks="R" * 130), jpeg)],
+                                                HEADER))
+    assert wb["Expenses"].column_dimensions["N"].width == 120
+    assert wb["Expenses_for_Glints"].column_dimensions["O"].width == 120

@@ -74,6 +74,8 @@ MAX_CLAIMS = LAST_ROW - FIRST_ROW + 1
 RECEIPTS_NOTE = "In 'Receipt' tab"
 RATE_ROWS = range(2, 10)          # Expenses!H2:I9
 RATE_FORMAT = "#,##0.0000"
+UNSET_COLUMN_WIDTH = 8.43         # what a spreadsheet program shows for a column the template sets no width for
+MAX_COLUMN_WIDTH = 120
 
 
 def write_claims(template_path, output_path, items: list[tuple[Claim, str | os.PathLike]],
@@ -175,6 +177,7 @@ def _fill_expenses(ws, header: ClaimHeader, claims: list[Claim], rates: list[tup
             f'=IF(E{row}="","",F{row}/INDEX($I$2:$I$9,MATCH(E{row},$H$2:$H$9,0)))',
             claim.category, claim.client or None, claim.project or None, claim.project_code or None,
             claim.chargeable or None, claim.chargeable_other_entity or None, claim.remarks or None])
+    _widen_columns(ws, "IJKMN")
 
 
 def _fill_glints(ws, header: ClaimHeader, claims: list[Claim]) -> None:
@@ -192,3 +195,16 @@ def _fill_glints(ws, header: ClaimHeader, claims: list[Claim]) -> None:
             f'=IF(G{row}="","",G{row}*INDEX(Expenses!$I$2:$I$9,MATCH("{payout}",Expenses!$H$2:$H$9,0)))',
             claim.client or None, claim.client or None, claim.project or None, claim.project_code or None,
             claim.chargeable or None, claim.chargeable_other_entity or None, claim.remarks or None])
+    _widen_columns(ws, "IJKLNO")
+
+
+def _widen_columns(ws, letters: str) -> None:
+    """Widens each free-text column to its longest value in the data rows plus 2. No column gets narrower."""
+    for letter in letters:
+        longest = max((len(str(cell.value)) for cell in ws[letter][FIRST_ROW - 1:LAST_ROW] if cell.value is not None),
+                      default=0)
+        needed = min(longest + 2, MAX_COLUMN_WIDTH)
+        # Looked up before indexing: indexing creates the entry, and a new entry reads 13.
+        current = ws.column_dimensions[letter].width if letter in ws.column_dimensions else UNSET_COLUMN_WIDTH
+        if needed > current:
+            ws.column_dimensions[letter].width = needed
