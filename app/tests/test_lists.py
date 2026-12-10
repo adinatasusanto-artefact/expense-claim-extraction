@@ -1,7 +1,13 @@
+import hashlib
+
 import pytest
+from fastapi.testclient import TestClient
 from openpyxl import Workbook, load_workbook
 
 import lists
+import main
+
+client = TestClient(main.app, base_url="http://127.0.0.1")
 
 
 @pytest.fixture
@@ -99,3 +105,41 @@ def test_template_is_read_once_in_read_only_mode_and_closed(monkeypatch, fresh_l
     assert lists.template_lists() is first
     assert calls == [{"read_only": True, "data_only": True}]
     assert closed == [True]
+
+
+def test_categories_endpoint_returns_the_29_categories():
+    response = client.get("/api/categories")
+    assert response.status_code == 200
+    body = response.json()
+    assert body == lists.CATEGORIES
+    assert (body[0], body[13], body[27], body[28]) == ("Supplies", "Meal", "Stationery", "Office equipment")
+
+
+def test_countries_and_chargeable_options_endpoints_keep_the_template_order():
+    assert client.get("/api/countries").json() == lists.COUNTRIES_OF_BOOKING
+    assert client.get("/api/chargeable-options").json() == ["Yes to client", "Yes to other entity", "No"]
+
+
+def test_lists_endpoint_returns_office_currency_and_a_description_per_category():
+    body = client.get("/api/lists").json()
+    assert body["office_currency"] == {"ID": "IDR", "MY": "MYR", "SG": "SGD"}
+    descriptions = body["descriptions"]
+    assert set(descriptions) == set(lists.CATEGORIES) and len(descriptions) == 29
+    assert (descriptions["Taxi"], descriptions["Coffee"], descriptions["Hotel"], descriptions["Software"]) == (
+        "Transport", "Meals", "Hotel", "Software")
+
+
+def test_lists_endpoint_returns_the_template_clients_and_projects(fresh_lists):
+    body = client.get("/api/lists").json()
+    assert _stripped("Lists", "D2") in body["clients"]
+    assert _stripped("Lists", "E2") in body["projects"]
+    assert len(set(body["clients"])) == len(body["clients"])
+    assert len(set(body["projects"])) == len(body["projects"])
+    assert body["validated_by"] == _stripped("Expenses", "C68")
+
+
+def test_reading_every_list_leaves_the_template_bytes_unchanged(fresh_lists):
+    before = hashlib.sha256(lists.TEMPLATE_PATH.read_bytes()).hexdigest()
+    for path in ["/api/categories", "/api/countries", "/api/chargeable-options", "/api/lists", "/api/lists"]:
+        assert client.get(path).status_code == 200
+    assert hashlib.sha256(lists.TEMPLATE_PATH.read_bytes()).hexdigest() == before
