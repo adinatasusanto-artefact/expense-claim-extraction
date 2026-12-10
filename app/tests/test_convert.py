@@ -89,3 +89,45 @@ def test_code_strips_upper_cases_and_applies_aliases():
     assert convert.code(" rm ") == "MYR"
     assert convert.code("sgd") == "SGD"
     assert convert.code(None) == ""
+
+
+def refuse_lookup(*args, **kwargs):
+    raise AssertionError("a same-currency rate must not look anything up")
+
+
+def test_rate_per_target_of_the_same_currency_is_1_with_no_lookup(monkeypatch):
+    monkeypatch.setattr(bi_rates, "monthly_sell_rate", refuse_lookup)
+    assert convert.rate_per_target("SGD", "SGD", 2026, 9) == 1.0
+    assert convert.rate_per_target("rm", "MYR", 2026, 9) == 1.0
+    assert convert.rate_per_target("idr", "IDR", 2026, 9) == 1.0
+
+
+def test_rate_per_target_of_idr_is_the_sgd_sell_rate():
+    assert convert.rate_per_target("IDR", "SGD", 2026, 9) == 14143.4
+
+
+def test_rate_per_target_of_myr_and_usd_from_the_committed_cache():
+    assert convert.rate_per_target("MYR", "SGD", 2026, 9) == pytest.approx(3.187898814, rel=1e-6)
+    assert convert.rate_per_target("USD", "SGD", 2026, 9) == pytest.approx(0.7819221483, rel=1e-6)
+
+
+def test_rate_per_target_of_rm_equals_myr():
+    assert convert.rate_per_target("RM", "SGD", 2026, 9) == convert.rate_per_target("MYR", "SGD", 2026, 9)
+
+
+def test_rate_per_target_with_an_idr_target_is_one_over_the_currency_rate():
+    assert convert.rate_per_target("SGD", "IDR", 2026, 9) == pytest.approx(1 / 14143.4, rel=1e-12)
+
+
+def test_rate_per_target_of_inr_raises_unsupported_currency():
+    with pytest.raises(bi_rates.UnsupportedCurrency):
+        convert.rate_per_target("INR", "SGD", 2026, 9)
+
+
+def test_reimbursement_amount_in_idr_for_october_equals_the_direct_conversion():
+    sgd = convert.convert(55, "MYR", 2026, 10)
+    assert sgd == pytest.approx(55 * 4488.46 / 14257.56, rel=1e-12)
+    assert round(sgd, 4) == 17.3147
+    payout = sgd * convert.rate_per_target("IDR", "SGD", 2026, 10)
+    assert round(payout, 2) == 246865.30
+    assert payout == pytest.approx(convert.convert(55, "MYR", 2026, 10, target_currency="IDR"), rel=1e-12)
