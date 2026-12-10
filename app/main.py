@@ -24,7 +24,8 @@ APP_DIR = Path(__file__).parent
 UPLOADS_DIR = APP_DIR / "uploads"
 UPLOADS_DIR.mkdir(exist_ok=True)
 
-_RECEIPT_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+# Used with fullmatch, so path and wildcard characters never reach the file system.
+_RECEIPT_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
 
 app = FastAPI(title="Expense claim extraction")
 # Requests whose Host is another machine are refused, which stops DNS-rebinding pages
@@ -111,14 +112,20 @@ async def extract(file: UploadFile = File(...)) -> dict:
     }
 
 
+def _stored_image(receipt_id: str) -> Path | None:
+    """The stored upload of a receipt: the first file, in sorted order, named after its id."""
+    if not _RECEIPT_ID.fullmatch(receipt_id):
+        return None
+    return next(iter(sorted(UPLOADS_DIR.glob(f"{receipt_id}.*"))), None)
+
+
 @app.get("/api/receipts/{receipt_id}/image")
 def receipt_image(receipt_id: str) -> FileResponse:
-    """The stored receipt image. An id that is no UUID finds nothing."""
-    if _RECEIPT_ID.match(receipt_id):
-        matches = sorted(UPLOADS_DIR.glob(f"{receipt_id}.*"))
-        if matches:
-            return FileResponse(matches[0])
-    raise HTTPException(status_code=404, detail="No stored image for this receipt; upload it again.")
+    """The stored receipt image."""
+    path = _stored_image(receipt_id)
+    if path is None:
+        raise HTTPException(status_code=404, detail="No stored image for this receipt; upload it again.")
+    return FileResponse(path)
 
 
 @app.get("/api/rates")
