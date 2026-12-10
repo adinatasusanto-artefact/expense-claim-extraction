@@ -175,3 +175,60 @@ def test_a_pdf_name_the_server_did_not_render_previews_as_a_document(page, shop,
     page.click(PHOTO_1)
     assert page.count('tr.detail object[type="application/pdf"][aria-label="Receipt Shop"]') == 1
     assert page.count("tr.detail img") == 0
+
+
+def three(shop: dict) -> tuple[dict, dict, dict]:
+    """Three clean receipts that differ in amount, so none looks like a duplicate."""
+    return shop, {**shop, "amount": 20.0}, {**shop, "amount": 30.0}
+
+
+def test_accept_unflagged_checks_every_converted_row_and_enables_download(page, shop, add_receipts):
+    add_receipts(*three(shop))
+    page.expect_text("#acceptAllBtn", "Accept 3 unflagged")
+    assert not page.enabled("#downloadBtn")
+    assert page.text("#downloadLabel") == "3 to check"
+    page.click("#acceptAllBtn")
+    page.expect("#acceptAllBtn", "hidden")
+    assert all(page.checked(f'[aria-label="Checked, No. {n}, Shop"]') for n in (1, 2, 3))
+    assert page.enabled("#downloadBtn")
+    assert page.text("#downloadLabel") == "Download · 3 receipts"
+    assert page.text("#status") == "Accepted 3 receipts. Every receipt is checked; download when ready."
+    assert page.focused() == "downloadBtn"
+
+
+def test_group_headers_stay_hidden_while_every_row_is_unflagged(page, shop, add_receipts):
+    add_receipts(*three(shop))
+    page.expect_text("#acceptAllBtn", "Accept 3 unflagged")
+    assert page.count("tr.group-head") == 0
+    assert page.eval("[...document.querySelectorAll('tr.receipt')].map(tr => tr.dataset.group)") == ["ok"] * 3
+
+
+def test_a_checkbox_waits_for_its_conversion(page, shop, add_receipts):
+    box = '[aria-label="Checked, No. 1, Shop"]'
+    page.hold(RATES)
+    add_receipts(shop)
+    page.expect(box, "disabled")
+    assert not page.visible("#acceptAllBtn")
+    page.release(RATES)
+    page.expect(box, "enabled")
+    page.click(box)
+    assert page.text("#downloadLabel") == "Download · 1 receipt"
+    assert page.enabled("#downloadBtn")
+    page.fill('[aria-label="Amount, No. 1"]', "13")
+    assert page.checked(box)
+    page.click(box)
+    assert page.text("#downloadLabel") == "1 to check"
+
+
+def test_accept_unflagged_moves_focus_to_the_heading_while_a_row_stays_unchecked(page, shop, add_receipts):
+    add_receipts(shop, {**shop, "amount": None})
+    page.expect_text("#acceptAllBtn", "Accept 1 unflagged")
+    page.click("#acceptAllBtn")
+    assert page.focused() == "Receipts"
+    assert page.text("#downloadLabel") == "1 to check"
+    assert page.text("#status") == "Accepted 1 receipt. 1 still needs a look at the top of the table."
+
+
+def test_reading_status_invites_accepting_the_ready_rows(page, shop, add_receipts):
+    add_receipts(*three(shop), at_once=True)
+    page.expect_text("#status", "All 3 receipts read. Check them against their photos, then accept 3 unflagged.")
