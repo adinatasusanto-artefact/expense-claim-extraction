@@ -23,6 +23,7 @@ SHOP = {"vendor": "Shop", "date": "2026-10-05", "amount": 12.5, "currency": "MYR
         "description": "Meals", "country_of_booking": "Malaysia", "remarks": "Lunch at Shop"}
 INSTALL_HINT = ("The page tests need a browser: install Google Chrome, or run "
                 "`app/.venv/bin/python3 -m playwright install chromium`.")
+LISTS_READY = "document.documentElement.dataset.lists === 'ready'"
 
 
 def _wire_files(files) -> list[dict]:
@@ -150,8 +151,14 @@ class Browser:
         return reply["result"]
 
     def open(self, url: str, ready: bool = True, hold: tuple[str, ...] | list[str] = ()) -> Page:
-        """A new context and page. `hold` holds matching requests from the first one on."""
-        return Page(self, self.call("open", url=url, hold=list(hold)))
+        """A new context and page. `hold` holds matching requests from the first one on.
+
+        `ready` waits until the page has loaded the template lists.
+        """
+        page = Page(self, self.call("open", url=url, hold=list(hold)))
+        if ready:
+            page.wait(LISTS_READY)
+        return page
 
     def stop(self) -> None:
         self._process.stdin.close()

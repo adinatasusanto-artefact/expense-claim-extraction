@@ -8,7 +8,10 @@
   :root { --ink:#111; --muted:#5f6368; --line:#d8d8d8; --fill:#f2f2f2; --bad:#b3261e; --ok:#1e6b3a; }
   * { box-sizing: border-box; }
   body { margin:0; font:15px/1.45 Roboto, system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:#fff; }
-  header { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:14px 24px; border-bottom:1px solid var(--line); }
+  header { padding:14px 24px; border-bottom:1px solid var(--line); }
+  .head-row { display:flex; align-items:center; flex-wrap:wrap; gap:16px; }
+  .field { display:flex; flex-direction:column; font-size:13px; color:var(--muted); }
+  .push { margin-left:auto; }
   h1 { font-size:18px; margin:0; font-weight:600; }
   .pill { font-size:13px; padding:4px 10px; border:1px solid var(--line); border-radius:999px; color:var(--muted); }
   .pill.ok { color:var(--ok); border-color:var(--ok); }
@@ -20,6 +23,7 @@
   .drop strong { display:block; font-size:16px; }
   .drop span { color:var(--muted); font-size:13px; }
   #status { min-height:22px; margin:12px 0; color:var(--muted); }
+  #status.bad { color:var(--bad); }
   table { width:100%; border-collapse:collapse; }
   th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:middle; }
   th { background:var(--fill); font-size:13px; font-weight:600; }
@@ -31,8 +35,26 @@
 </head>
 <body>
 <header>
-  <h1>Expense Claim</h1>
-  <span class="pill" id="health">Checking Gemini…</span>
+  <div class="head-row">
+    <h1>Expense Claim</h1>
+    <label class="field" for="employee_name">Employee
+      <input type="text" id="employee_name" placeholder="Your full name" autocomplete="name">
+    </label>
+    <label class="field" for="office">Office
+      <select id="office">
+        <option>SG</option><option>MY</option><option selected>ID</option>
+      </select>
+    </label>
+    <label class="field" for="payout_currency">Reimburse in
+      <select id="payout_currency">
+        <option>SGD</option><option selected>IDR</option><option>MYR</option><option>USD</option><option>EUR</option>
+        <option>GBP</option><option>AUD</option><option>JPY</option><option>CNY</option><option>HKD</option>
+        <option>KRW</option><option>PHP</option><option>THB</option><option>VND</option><option>AED</option>
+      </select>
+    </label>
+    <span class="pill push" id="health">Checking Gemini…</span>
+    <button type="button" id="downloadBtn" disabled><span id="downloadLabel">Download claim</span></button>
+  </div>
 </header>
 <main>
   <label class="drop" id="drop">
@@ -51,6 +73,50 @@
   </table>
 </main>
 <script>
+const OFFICE_CURRENCY = { ID: 'IDR', MY: 'MYR', SG: 'SGD' };
+const LISTS_FAILED = "Couldn't load the template lists. Is the app server still running?";
+const $ = (id) => document.getElementById(id);
+// lists: null until the four template lists have loaded.
+const state = { lists: null };
+let listsLoaded;
+const listsReady = new Promise((resolve) => { listsLoaded = resolve; });
+
+function setStatus(text, kind, extra) {
+  const line = $('status');
+  line.className = kind || '';
+  line.textContent = text;
+  if (extra) line.append(' ', extra);
+}
+
+async function getJson(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(url + ' answered ' + response.status);
+  return response.json();
+}
+
+function officeCurrency() {
+  const map = state.lists ? state.lists.office_currency : OFFICE_CURRENCY;
+  return map[$('office').value] || OFFICE_CURRENCY[$('office').value];
+}
+
+async function loadLists() {
+  try {
+    const [categories, chargeable, countries, template] = await Promise.all(
+      ['/api/categories', '/api/chargeable-options', '/api/countries', '/api/lists'].map(getJson));
+    state.lists = { ...template, categories, chargeable, countries };
+  } catch (err) {
+    setStatus(LISTS_FAILED, 'bad');
+    document.documentElement.dataset.lists = 'failed';
+    return;
+  }
+  $('payout_currency').value = officeCurrency();
+  document.documentElement.dataset.lists = 'ready';
+  listsLoaded();
+}
+
+$('office').addEventListener('change', () => { $('payout_currency').value = officeCurrency(); });
+loadLists();
+
 const rows = document.getElementById('rows');
 const statusLine = document.getElementById('status');
 const drop = document.getElementById('drop');
