@@ -8,21 +8,31 @@ from __future__ import annotations
 import mimetypes
 import os
 import re
+import threading
 import uuid
+from datetime import datetime
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response
+from pydantic import BaseModel
 
 import bi_rates
 import lists
 import pdf_pages
 import vision
+import xlsx_writer
 
 APP_DIR = Path(__file__).parent
 UPLOADS_DIR = APP_DIR / "uploads"
 UPLOADS_DIR.mkdir(exist_ok=True)
+# The claim files the app built, one per download name. Request threads share the folder.
+OUTPUTS_DIR = APP_DIR / "outputs"
+OUTPUTS_DIR.mkdir(exist_ok=True)
+_OUTPUTS_LOCK = threading.Lock()
+XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 # Used with fullmatch, so path and wildcard characters never reach the file system.
 _RECEIPT_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
@@ -126,6 +136,105 @@ def receipt_image(receipt_id: str) -> FileResponse:
     if path is None:
         raise HTTPException(status_code=404, detail="No stored image for this receipt; upload it again.")
     return FileResponse(path)
+
+
+class ClaimItemRequest(BaseModel):
+    receipt_id: str
+    receipt_date: str
+    description: str
+    actual_currency: str
+    amount_actual: float
+    category: str
+    country_of_booking: str | None = None
+    client: str | None = None
+    project: str | None = None
+    project_code: str | None = None
+    chargeable: str | None = None
+    chargeable_other_entity: str | None = None
+    remarks: str | None = None
+
+
+class ClaimsRequest(BaseModel):
+    employee_name: str
+    office: str
+    claim_month: str
+    target_currency: str = "SGD"
+    payout_currency: str | None = None
+    validated_by: str | None = None
+    business_director: str | None = None
+    director: str | None = None
+    items: list[ClaimItemRequest]
+
+
+def _checked_item(item: ClaimItemRequest, employee_name: str, office: str,
+                  target_currency: str) -> tuple[xlsx_writer.Claim, Path]:
+    """One receipt as a claim row with its stored image. The image is checked first, then the date, then the lists."""
+    image = _stored_image(item.receipt_id)
+    if image is None:
+        raise HTTPException(status_code=404,
+                            detail=f"Receipt image not found for {item.receipt_id}; upload it again.")
+    try:
+        receipt_date = datetime.strptime(item.receipt_date, "%Y-%m-%d").date()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="date must be YYYY-MM-DD") from exc
+    try:
+        claim = xlsx_writer.Claim(
+            employee_name=employee_name, office=office, receipt_date=receipt_date, description=item.description,
+            actual_currency=item.actual_currency, amount_actual=item.amount_actual, category=item.category,
+            target_currency=target_currency, country_of_booking=item.country_of_booking, client=item.client,
+            project=item.project, project_code=item.project_code, chargeable=item.chargeable,
+            chargeable_other_entity=item.chargeable_other_entity, remarks=item.remarks)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return claim, image
+
+
+def _claim_file_name(employee_name: str, month: str, tail: str) -> str:
+    return f"{employee_name.replace(' ', '-')}-{month}-{tail}.xlsx"
+
+
+def _content_disposition(name: str) -> str:
+    """As Starlette's FileResponse builds it: a plain name quoted, any other name percent-encoded."""
+    encoded = quote(name)
+    if encoded == name:
+        return f'attachment; filename="{name}"'
+    return f"attachment; filename*=utf-8''{encoded}"
+
+
+def _claim_file_response(header: xlsx_writer.ClaimHeader, items: list[tuple[xlsx_writer.Claim, Path]],
+                         name: str) -> Response:
+    """Builds the claim file in the outputs folder and answers with its bytes.
+
+    The lock covers the write and the read back, so a request with the same file name never
+    answers with another request's file.
+    """
+    try:
+        with _OUTPUTS_LOCK:
+            OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
+            content = xlsx_writer.write_claims(lists.TEMPLATE_PATH, OUTPUTS_DIR / name, items, header).read_bytes()
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Could not build the claim file: {exc}") from exc
+    return Response(content, media_type=XLSX_MEDIA_TYPE, headers={"Content-Disposition": _content_disposition(name)})
+
+
+@app.post("/api/claims")
+def post_claims(request: ClaimsRequest) -> Response:
+    """The whole claim as one Excel file. A plain def: the build may wait for a Bank Indonesia read."""
+    if not request.items:
+        raise HTTPException(status_code=422, detail="At least one receipt is required.")
+    try:
+        year, month = (int(part) for part in request.claim_month.split("-"))
+        header = xlsx_writer.ClaimHeader(
+            employee_name=request.employee_name, office=request.office, claim_year=year, claim_month=month,
+            target_currency=request.target_currency, payout_currency=request.payout_currency,
+            validated_by=request.validated_by, business_director=request.business_director,
+            director=request.director)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"claim_month must be YYYY-MM: {exc}") from exc
+    items = [_checked_item(item, request.employee_name, request.office, request.target_currency)
+             for item in request.items]
+    name = _claim_file_name(request.employee_name, f"{year:04d}-{month:02d}", f"{len(items)}receipts")
+    return _claim_file_response(header, items, name)
 
 
 @app.get("/api/rates")
