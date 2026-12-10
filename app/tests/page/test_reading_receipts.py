@@ -174,3 +174,16 @@ def test_the_54_limit_counts_rows_and_queued_files(page, shop, add_receipts):
     page.set_files("#files", [png(f"r{n}.png") for n in range(53)])
     page.expect_text("#status", "The claim template holds 54 receipts; 1 file left out.")
     assert page.count("#queue li") == 52
+
+
+def test_the_drop_zone_is_outlined_while_files_are_dragged_over_it(page):
+    fire = "document.getElementById('drop').dispatchEvent(new Event('{}', {{bubbles: true, cancelable: true}}))"
+    assert "over" not in page.attr("#drop", "class")
+    assert page.eval(fire.format("dragover")) is False
+    assert "over" in page.attr("#drop", "class")
+    page.eval(fire.format("dragleave"))
+    assert "over" not in page.attr("#drop", "class")
+
+
+def test_the_status_line_is_a_polite_live_region(page):
+    assert (page.attr("#status", "role"), page.attr("#status", "aria-live")) == ("status", "polite")

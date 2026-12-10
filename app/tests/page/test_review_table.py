@@ -287,3 +287,10 @@ def test_undo_never_takes_the_claim_past_54_receipts(page, shop, add_receipts):
     page.eval("undoRemove()")
     assert page.count("tr.receipt") == 1
     assert page.text("#status") == "The claim template holds 54 receipts; 1 file left out."
+
+
+def test_a_wide_table_scrolls_inside_the_work_area_and_never_runs_under_the_slip(page, shop, add_receipts):
+    add_receipts({**shop, "country_of_booking": None})
+    page.eval("document.querySelector('.layout').style.width = '900px'")
+    main_overflow = "(() => { const main = document.querySelector('main'); return main.scrollWidth - main.clientWidth; })()"
+    assert page.eval(main_overflow) <= 0

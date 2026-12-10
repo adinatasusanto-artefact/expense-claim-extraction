@@ -95,10 +95,10 @@ def test_sign_off_status_follows_the_two_approver_fields(page):
 
 
 def test_validated_by_is_filled_from_the_template(browser, app_url, monkeypatch):
-    monkeypatch.setattr(lists, "template_lists", lambda: lists.TemplateLists((), (), "Pat Koh"))
+    monkeypatch.setattr(lists, "template_lists", lambda: lists.TemplateLists((), (), "Sam Lee"))
     page = browser.open(app_url)
     try:
-        assert page.value("#validated_by") == "Pat Koh"
+        assert page.value("#validated_by") == "Sam Lee"
     finally:
         page.close()
 

@@ -7,7 +7,7 @@ The finished app takes a month of receipt photos, reads each one with Gemini, co
 ## What the skeleton does today
 
 - Runs on http://127.0.0.1:8000/ with one command.
-- Shows a basic page: choose or drop receipt images, see one table row per receipt.
+- Shows the claim screen (RCP-3): a claim header, a review table that flags receipts needing a look, and a rate slip with the Bank Indonesia rates and the total in SGD. The Download button is wired in RCP-4.
 - Sends each image to Gemini (`gemini-3.5-flash`) and shows vendor, date, currency, amount and remarks.
 - Ships 21 passing tests, a blank claim template and five synthetic sample receipts.
 

@@ -59,6 +59,7 @@
   .queue-label { color:var(--muted); font-size:13px; margin:0 8px; }
   .sheet-head { display:flex; align-items:center; flex-wrap:wrap; gap:16px; }
   #sheetMeta { color:var(--muted); font-size:13px; margin:4px 0 12px; }
+  .table-wrap { overflow-x:auto; }
   table { width:100%; border-collapse:collapse; }
   th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:middle; }
   th { background:var(--fill); font-size:13px; font-weight:600; }
@@ -166,12 +167,14 @@
       <button type="button" id="acceptAllBtn" hidden></button>
     </div>
     <p id="sheetMeta"></p>
+    <div class="table-wrap">
     <table aria-label="Receipts">
       <thead>
         <tr><th>No.</th><th>Photo</th><th>Date</th><th>Country</th><th>Category</th><th>Currency</th><th>Amount</th><th>In SGD</th><th>Checked</th></tr>
       </thead>
       <tbody id="rows"></tbody>
     </table>
+    </div>
   </section>
 </main>
 <aside aria-label="Rate slip">
