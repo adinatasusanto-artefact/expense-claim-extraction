@@ -15,6 +15,10 @@
   fieldset { margin:12px 0 0; padding:8px 12px 10px; border:1px solid var(--line); }
   legend { font-size:13px; color:var(--muted); padding:0 4px; }
   [hidden] { display:none !important; }
+  details { border:1px solid var(--line); padding:8px 12px; margin-bottom:16px; }
+  summary { cursor:pointer; }
+  summary span { color:var(--muted); font-size:13px; margin-left:8px; }
+  details .head-row { margin-top:10px; }
   h1 { font-size:18px; margin:0; font-weight:600; }
   .pill { font-size:13px; padding:4px 10px; border:1px solid var(--line); border-radius:999px; color:var(--muted); }
   .pill.ok { color:var(--ok); border-color:var(--ok); }
@@ -82,6 +86,20 @@
   </fieldset>
 </header>
 <main>
+  <details id="claimPanel">
+    <summary>Sign-off <span id="claimSummary">Business Director and Director not set</span></summary>
+    <div class="head-row">
+      <label class="field" for="validated_by">Validated by
+        <input type="text" id="validated_by" autocomplete="off">
+      </label>
+      <label class="field" for="business_director">Business Director or Leader
+        <input type="text" id="business_director" autocomplete="off">
+      </label>
+      <label class="field" for="director">Director
+        <input type="text" id="director" autocomplete="off">
+      </label>
+    </div>
+  </details>
   <label class="drop" id="drop">
     <input type="file" id="files" accept="image/*" multiple>
     <strong>Drop receipt photos here, or choose files</strong>
@@ -133,6 +151,17 @@ function showOtherEntity() {
   $('otherWrap').hidden = !state.lists || $('chargeable').value !== state.lists.chargeable[1];
 }
 
+function signOffText(business, director) {
+  const missing = [];
+  if (!business.trim()) missing.push('Business Director');
+  if (!director.trim()) missing.push('Director');
+  return missing.length ? missing.join(' and ') + ' not set' : 'approvers set';
+}
+
+function showSignOff() {
+  $('claimSummary').textContent = signOffText($('business_director').value, $('director').value);
+}
+
 function officeCurrency() {
   const map = state.lists ? state.lists.office_currency : OFFICE_CURRENCY;
   return map[$('office').value] || OFFICE_CURRENCY[$('office').value];
@@ -153,12 +182,16 @@ async function loadLists() {
   addOptions($('projectList'), state.lists.projects);
   addOptions($('chargeable'), state.lists.chargeable);
   showOtherEntity();
+  if (!$('validated_by').value) $('validated_by').value = state.lists.validated_by || '';
   document.documentElement.dataset.lists = 'ready';
   listsLoaded();
 }
 
 $('office').addEventListener('change', () => { $('payout_currency').value = officeCurrency(); });
 $('chargeable').addEventListener('change', showOtherEntity);
+$('business_director').addEventListener('input', showSignOff);
+$('director').addEventListener('input', showSignOff);
+showSignOff();
 loadLists();
 
 const rows = document.getElementById('rows');

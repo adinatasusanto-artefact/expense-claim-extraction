@@ -80,3 +80,28 @@ def test_same_on_every_receipt_fields_carry_their_rules(page):
         assert page.attr(field, "placeholder") == placeholder
         assert page.attr(field, "autocomplete") == "off"
     assert page.attr("#project_code", "spellcheck") == "false"
+
+
+def test_sign_off_status_follows_the_two_approver_fields(page):
+    assert page.attr("#claimPanel", "open") is None
+    assert page.text("#claimSummary") == "Business Director and Director not set"
+    page.click("#claimPanel summary")
+    page.fill("#business_director", "Sam Lee")
+    assert page.text("#claimSummary") == "Director not set"
+    page.fill("#director", "Jo Lim")
+    assert page.text("#claimSummary") == "approvers set"
+    page.fill("#business_director", "")
+    assert page.text("#claimSummary") == "Business Director not set"
+
+
+def test_validated_by_is_filled_from_the_template(browser, app_url, monkeypatch):
+    monkeypatch.setattr(lists, "template_lists", lambda: lists.TemplateLists((), (), "Pat Koh"))
+    page = browser.open(app_url)
+    try:
+        assert page.value("#validated_by") == "Pat Koh"
+    finally:
+        page.close()
+
+
+def test_sign_off_panel_is_summarised_as_sign_off(page):
+    assert page.text("#claimPanel summary").startswith("Sign-off")
