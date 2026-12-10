@@ -120,7 +120,7 @@
     </div>
   </details>
   <div class="drop" id="drop">
-    <input type="file" id="files" accept="image/*,.pdf" multiple tabindex="-1" aria-label="Receipt files">
+    <input type="file" id="files" accept="image/*,.pdf" multiple tabindex="-1">
     <strong>Add receipts</strong>
     <span>Drop the month's photos or PDFs here, or choose them all at once. Each one is read in about 8 seconds and joins the table below.</span>
     <button type="button" id="chooseBtn">Choose files</button>
@@ -249,7 +249,8 @@ function twoDigits(number) {
 // queue: the files waiting, being read or failed. batchRead: receipts read since the queue was last empty.
 // liveStatus: true while the status line follows the queue; a message from an action turns it off.
 // rates: one entry per 'CODE:YYYY-MM', {status: 'loading'|'ok'|'error', rate, days, detail, retry}.
-const state = { lists: null, rows: [], queue: [], batchRead: 0, liveStatus: false, rates: new Map() };
+// removed: the last removed row and its position, for Undo.
+const state = { lists: null, rows: [], queue: [], batchRead: 0, liveStatus: false, rates: new Map(), removed: null };
 let nextRowId = 1;
 let listsLoaded;
 const listsReady = new Promise((resolve) => { listsLoaded = resolve; });
@@ -416,9 +417,7 @@ function enqueue(files) {
   state.liveStatus = true;
   pump();
   render();
-  if (leftOut) {
-    setStatus('The claim template holds ' + MAX_ROWS + ' receipts; ' + counted(leftOut, 'file') + ' left out.', 'bad');
-  }
+  if (leftOut) capacityStatus(leftOut);
 }
 
 function retryEntry(entry) {
@@ -581,6 +580,40 @@ function acceptAll() {
   (unchecked || download.disabled ? $('sheet').querySelector('h2') : download).focus();
 }
 
+function capacityStatus(leftOut) {
+  setStatus('The claim template holds ' + MAX_ROWS + ' receipts; ' + counted(leftOut, 'file') + ' left out.', 'bad');
+}
+
+// One removal can be undone: state.removed holds the last removed row and its position.
+function removeRow(row) {
+  const index = state.rows.indexOf(row);
+  const name = receiptName(row);
+  state.rows.splice(index, 1);
+  state.removed = { row, index };
+  const undo = el('button', { type: 'button', text: 'Undo' });
+  undo.addEventListener('click', undoRemove);
+  setStatus('Removed No. ' + (index + 1) + ', ' + name + '.'
+    + (index < state.rows.length ? ' Later receipts moved up.' : ''), '', undo);
+  render();
+  const neighbour = state.rows[index] || state.rows[index - 1];
+  (neighbour ? neighbour.el.remove : $('files')).focus();
+}
+
+function undoRemove() {
+  if (!state.removed) return;
+  if (state.rows.length + state.queue.length >= MAX_ROWS) {
+    capacityStatus(1);
+    return;
+  }
+  const { row, index } = state.removed;
+  state.removed = null;
+  const at = Math.min(index, state.rows.length);
+  state.rows.splice(at, 0, row);
+  setStatus('Restored No. ' + (at + 1) + ', ' + receiptName(row) + '.');
+  render();
+  row.el.remove.focus();
+}
+
 function groupHead(group) {
   const title = el('span', { class: 'group-title' });
   const hint = el('span', { class: 'group-hint' });
@@ -654,7 +687,8 @@ function buildRow(row) {
   const no = el('td', { class: 'no' });
   const sgd = el('td', { class: 'sgd num' });
   const tick = el('input', { type: 'checkbox' });
-  const check = el('td', { class: 'check' }, tick);
+  const remove = el('button', { type: 'button', class: 'remove', text: 'Remove' });
+  const check = el('td', { class: 'check' }, tick, ' ', remove);
   const tr = el('tr', { class: 'receipt' }, no, el('td', {}, photo), el('td', {}, date), el('td', {}, country),
     el('td', {}, category), el('td', {}, currency), el('td', {}, amount), sgd, check);
 
@@ -693,7 +727,9 @@ function buildRow(row) {
     edited(row);
   });
 
-  row.el = { tr, no, photo, date, country, category, currency, amount, sgd, check, tick };
+  remove.addEventListener('click', () => removeRow(row));
+
+  row.el = { tr, no, photo, date, country, category, currency, amount, sgd, check, tick, remove };
 }
 
 function labelled(label, control) {
@@ -761,6 +797,7 @@ function renderRows() {
     parts.amount.setAttribute('aria-label', 'Amount, No. ' + no);
     const seen = review(row);
     parts.sgd.textContent = conversionText(seen.converted);
+    parts.remove.setAttribute('aria-label', 'Remove No. ' + no + ', ' + name);
     parts.tick.setAttribute('aria-label', 'Checked, No. ' + no + ', ' + name);
     parts.tick.checked = showsChecked(row, seen);
     parts.tick.disabled = seen.blocked || seen.converted.state !== 'ok';

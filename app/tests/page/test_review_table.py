@@ -232,3 +232,58 @@ def test_accept_unflagged_moves_focus_to_the_heading_while_a_row_stays_unchecked
 def test_reading_status_invites_accepting_the_ready_rows(page, shop, add_receipts):
     add_receipts(*three(shop), at_once=True)
     page.expect_text("#status", "All 3 receipts read. Check them against their photos, then accept 3 unflagged.")
+
+
+def test_removing_a_row_renumbers_and_undo_restores_it(page, shop, add_receipts):
+    add_receipts(*three(shop))
+    page.click('[aria-label="Remove No. 2, Shop"]')
+    assert page.count("tr.receipt") == 2
+    assert page.text('tr.receipt[data-no="2"] td.no') == "02"
+    assert page.value('[aria-label="Amount, No. 2"]') == "30.00"
+    assert page.text("#status").startswith("Removed No. 2, Shop. Later receipts moved up.")
+    assert page.text("#status button") == "Undo"
+    assert page.focused() == "Remove No. 2, Shop"
+    page.click("#status button")
+    assert page.count("tr.receipt") == 3
+    assert page.value('[aria-label="Amount, No. 2"]') == "20.00"
+    assert page.value('[aria-label="Amount, No. 3"]') == "30.00"
+    assert page.text("#status") == "Restored No. 2, Shop."
+    assert page.focused() == "Remove No. 2, Shop"
+
+
+def test_removing_the_last_rows_moves_focus_back_then_to_the_file_input(page, shop, add_receipts):
+    add_receipts(shop, {**shop, "amount": 20.0})
+    page.click('[aria-label="Remove No. 2, Shop"]')
+    assert page.text("#status") == "Removed No. 2, Shop. Undo"
+    assert page.focused() == "Remove No. 1, Shop"
+    page.click('[aria-label="Remove No. 1, Shop"]')
+    assert page.focused() == "files"
+    assert page.visible("#emptyState") and not page.visible("#sheet")
+    assert page.text("#downloadLabel") == "Download claim"
+
+
+def test_only_the_last_removal_can_be_undone(page, shop, add_receipts):
+    add_receipts(*three(shop))
+    page.click('[aria-label="Remove No. 1, Shop"]')
+    page.click('[aria-label="Remove No. 1, Shop"]')
+    page.click("#status button")
+    assert page.count("tr.receipt") == 2
+    assert [page.value(f'[aria-label="Amount, No. {n}"]') for n in (1, 2)] == ["20.00", "30.00"]
+    assert page.count("#status button") == 0
+
+
+def test_a_receipt_without_vendor_is_named_by_its_description(page, shop, add_receipts):
+    add_receipts({**shop, "vendor": None})
+    assert page.count('[aria-label="Remove No. 1, Meals"]') == 1
+    assert page.count('[aria-label="Photo and remarks, No. 1, Meals"]') == 1
+
+
+def test_undo_never_takes_the_claim_past_54_receipts(page, shop, add_receipts):
+    add_receipts(shop, {**shop, "amount": 20.0})
+    page.click('[aria-label="Remove No. 2, Shop"]')
+    page.hold(r"/api/extract$")
+    page.set_files("#files", [(f"r{n}.png", "image/png", f"synthetic {n}".encode()) for n in range(53)])
+    page.wait("document.querySelectorAll('#queue li').length === 53")
+    page.eval("undoRemove()")
+    assert page.count("tr.receipt") == 1
+    assert page.text("#status") == "The claim template holds 54 receipts; 1 file left out."
