@@ -24,7 +24,17 @@
   .pill { font-size:13px; padding:4px 10px; border:1px solid var(--line); border-radius:999px; color:var(--muted); }
   .pill.ok { color:var(--ok); border-color:var(--ok); }
   .pill.bad { color:var(--bad); border-color:var(--bad); }
-  main { max-width:1080px; margin:0 auto; padding:24px; }
+  .layout { display:flex; align-items:flex-start; gap:24px; padding:24px; }
+  main { flex:1; min-width:0; }
+  aside { flex:none; width:320px; border:1px solid var(--line); padding:14px 16px; font-variant-numeric:tabular-nums; }
+  #slipWho, .line-sub, .line-orig, .line-error { color:var(--muted); font-size:13px; margin:0; }
+  #lines { list-style:none; margin:12px 0; padding:0; }
+  #lines li { display:flex; align-items:flex-start; gap:10px; padding:8px 0; border-bottom:1px solid var(--line); }
+  #lines img, #lines .doc-icon { width:32px; height:32px; line-height:32px; object-fit:cover; border:1px solid var(--line); flex:none; }
+  .line-text { flex:1; min-width:0; }
+  .line-desc, .line-value { display:block; }
+  .line-sub, .line-orig, .line-error { display:block; }
+  .line-money { text-align:right; }
   .drop { display:block; border:2px dashed var(--line); border-radius:8px; padding:28px; text-align:center; background:var(--fill); }
   .drop.over, .drop:focus-within { border-color:var(--ink); }
   .drop input { position:absolute; opacity:0; width:1px; height:1px; }
@@ -109,6 +119,7 @@
     </div>
   </fieldset>
 </header>
+<div class="layout">
 <main>
   <details id="claimPanel">
     <summary>Sign-off <span id="claimSummary">Business Director and Director not set</span></summary>
@@ -150,6 +161,13 @@
     </table>
   </section>
 </main>
+<aside aria-label="Rate slip">
+  <h2 id="slipMonth">CLAIM</h2>
+  <p id="slipWho">EMPLOYEE · ID OFFICE</p>
+  <ol id="lines"></ol>
+  <p class="empty" id="linesEmpty">No receipts yet. Each one prints here with its converted amount once it is read.</p>
+</aside>
+</div>
 <script>
 const OFFICE_CURRENCY = { ID: 'IDR', MY: 'MYR', SG: 'SGD' };
 const READERS = 2;
@@ -912,6 +930,48 @@ function renderDuplicateBox(row, duplicate) {
   }
 }
 
+// ---- Rate slip: print only, re-rendered on every change of a row, the header or a rate ----
+
+function buildSlipLine(row) {
+  const parts = row.el;
+  parts.lineNo = el('span', { class: 'line-no' });
+  parts.lineDesc = el('span', { class: 'line-desc' });
+  parts.lineSub = el('span', { class: 'line-sub' });
+  parts.lineValue = el('span', { class: 'line-value' });
+  parts.lineOrig = el('span', { class: 'line-orig' });
+  parts.lineError = el('span', { class: 'line-error', hidden: '' });
+  parts.line = el('li', {}, parts.lineNo, thumbnail(row),
+    el('div', { class: 'line-text' }, parts.lineDesc, parts.lineSub, parts.lineError),
+    el('div', { class: 'line-money' }, parts.lineValue, parts.lineOrig));
+}
+
+function slipDate(date) {
+  return /^\d{4}-\d{2}-\d{2}/.test(date) ? date.slice(8, 10) + '.' + date.slice(5, 7) : 'no date';
+}
+
+function renderSlip() {
+  const month = currentClaimMonth();
+  $('slipMonth').textContent = month ? 'CLAIM · ' + monthLabel(month).toUpperCase() : 'CLAIM';
+  $('slipWho').textContent = ($('employee_name').value.trim().toUpperCase() || 'EMPLOYEE') + ' · '
+    + $('office').value + ' OFFICE';
+  state.rows.forEach((row, index) => {
+    const parts = row.el;
+    if (!parts.line) buildSlipLine(row);
+    const converted = conversion(row);
+    parts.line.dataset.state = converted.state;
+    parts.lineNo.textContent = twoDigits(index + 1);
+    parts.lineDesc.textContent = receiptName(row);
+    parts.lineSub.textContent = slipDate(row.date) + ' · ' + (row.category || 'no category');
+    parts.lineValue.textContent = conversionText(converted);
+    parts.lineOrig.textContent = (CURRENCY_CODE.test(row.currency) ? row.currency : '???') + ' '
+      + (row.amount == null ? '–' : formatAmount(row.amount, row.currency));
+    parts.lineError.hidden = converted.state !== 'error';
+    parts.lineError.textContent = 'No Bank Indonesia rate. Remove it or convert by hand.';
+  });
+  placeNodes($('lines'), state.rows.map((row) => row.el.line));
+  $('linesEmpty').hidden = state.rows.length > 0;
+}
+
 // The row focus is leaving right now; render() treats it as no longer focused.
 let leavingRow = null;
 
@@ -1007,6 +1067,7 @@ function render() {
 function renderAll() {
   renderQueue();
   renderRows();
+  renderSlip();
   $('emptyState').hidden = state.rows.length > 0;
   $('sheet').hidden = !state.rows.length;
   $('sheetMeta').textContent = sheetMetaText();
@@ -1024,7 +1085,12 @@ function renderAll() {
 
 // ---- Wiring ----
 
-$('office').addEventListener('change', () => { $('payout_currency').value = officeCurrency(); });
+$('office').addEventListener('change', () => {
+  $('payout_currency').value = officeCurrency();
+  render();
+});
+$('payout_currency').addEventListener('change', render);
+$('employee_name').addEventListener('input', render);
 $('chargeable').addEventListener('change', showOtherEntity);
 $('business_director').addEventListener('input', showSignOff);
 $('director').addEventListener('input', showSignOff);
