@@ -166,6 +166,12 @@ class ClaimsRequest(BaseModel):
     items: list[ClaimItemRequest]
 
 
+class ClaimRequest(ClaimItemRequest):
+    employee_name: str
+    office: str
+    target_currency: str = "SGD"
+
+
 def _checked_item(item: ClaimItemRequest, employee_name: str, office: str,
                   target_currency: str) -> tuple[xlsx_writer.Claim, Path]:
     """One receipt as a claim row with its stored image. The image is checked first, then the date, then the lists."""
@@ -235,6 +241,15 @@ def post_claims(request: ClaimsRequest) -> Response:
              for item in request.items]
     name = _claim_file_name(request.employee_name, f"{year:04d}-{month:02d}", f"{len(items)}receipts")
     return _claim_file_response(header, items, name)
+
+
+@app.post("/api/claim")
+def post_claim(request: ClaimRequest) -> Response:
+    """One receipt as a claim file: its month is the receipt's month, its payout currency the office's."""
+    claim, image = _checked_item(request, request.employee_name, request.office, request.target_currency)
+    header = xlsx_writer.ClaimHeader.from_first_claim(claim)
+    name = _claim_file_name(request.employee_name, f"{claim.receipt_date:%Y-%m}", request.receipt_id[:8])
+    return _claim_file_response(header, [(claim, image)], name)
 
 
 @app.get("/api/rates")

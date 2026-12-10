@@ -195,3 +195,34 @@ def test_a_name_outside_ascii_is_sent_as_filename_star(outputs):
 def test_claim_routes_are_plain_def_and_outputs_exists():
     assert not inspect.iscoroutinefunction(main.post_claims)
     assert (main.APP_DIR / "outputs").is_dir()
+
+
+def claim_body(receipt_id, **fields):
+    return {**item(receipt_id), "employee_name": "Alex Tan", "office": "ID", **fields}
+
+
+def test_single_claim_takes_its_month_from_the_receipt_and_its_payout_from_the_office(outputs):
+    receipt_id = stored("0f1e2d3c-aaaa")
+    response = client.post("/api/claim", json=claim_body(receipt_id, receipt_date="2026-09-01"))
+    assert (response.status_code, response.headers["content-type"]) == (200, XLSX)
+    assert response.headers["content-disposition"] == 'attachment; filename="Alex-Tan-2026-09-0f1e2d3c.xlsx"'
+    wb = load_workbook(BytesIO(response.content))
+    assert (wb["Expenses"]["D4"].value, wb["Expenses"]["D3"].value) == ("September", "IDR")
+    assert len(wb["Receipt"]._images) == 1
+    assert (outputs / "Alex-Tan-2026-09-0f1e2d3c.xlsx").read_bytes() == response.content
+
+
+def test_single_claim_answers_404_422_and_500():
+    def answer(body):
+        response = client.post("/api/claim", json=body)
+        return response.status_code, response.json()["detail"]
+
+    assert answer(claim_body("not-uploaded-1")) == (404, not_found("not-uploaded-1"))
+    assert answer(claim_body(stored("r-1"), receipt_date="not-a-date")) == (422, BAD_DATE)
+    assert answer(claim_body("r-1", category="Not A Real Category")) == (422, BAD_CATEGORY)
+    status, detail = answer(claim_body("r-1", actual_currency="INR"))
+    assert status == 500 and detail.startswith(BUILD_FAILED)
+
+
+def test_single_claim_route_is_a_plain_def():
+    assert not inspect.iscoroutinefunction(main.post_claim)
