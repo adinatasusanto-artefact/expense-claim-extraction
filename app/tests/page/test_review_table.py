@@ -99,3 +99,79 @@ def test_typing_an_amount_key_by_key_keeps_focus_in_the_cell(page, shop, add_rec
     assert page.value('[aria-label="Amount, No. 1"]') == "55"
     assert page.focused() == "Amount, No. 1"
     page.expect_text(sgd(1), "17.31")
+
+
+PHOTO_1 = '[aria-label="Photo and remarks, No. 1, Shop"]'
+DESCRIPTION_1 = '[aria-label="Claim description, No. 1"]'
+
+
+def test_category_change_replaces_only_a_default_description(page, shop, add_receipts):
+    add_receipts(shop)
+    page.click(PHOTO_1)
+    assert page.value(DESCRIPTION_1) == "Meals"
+    page.select('[aria-label="Category, No. 1"]', "Taxi")
+    assert page.value(DESCRIPTION_1) == "Transport"
+    page.fill(DESCRIPTION_1, "Team dinner")
+    page.select('[aria-label="Category, No. 1"]', "Meal")
+    assert page.value(DESCRIPTION_1) == "Team dinner"
+
+
+def test_an_empty_description_takes_the_default_of_the_new_category(page, shop, add_receipts):
+    add_receipts(shop)
+    page.click(PHOTO_1)
+    page.fill(DESCRIPTION_1, "")
+    page.select('[aria-label="Category, No. 1"]', "Hotel")
+    assert page.value(DESCRIPTION_1) == "Hotel"
+
+
+def test_amount_and_currency_settle_when_the_field_loses_focus(page, shop, add_receipts):
+    add_receipts(shop, {**shop, "currency": "IDR", "amount": 50000})
+    page.fill('[aria-label="Amount, No. 1"]', "1.250,00")
+    page.press('[aria-label="Amount, No. 1"]', "Tab")
+    assert page.value('[aria-label="Amount, No. 1"]') == "1,250.00"
+    page.fill('[aria-label="Currency, No. 1"]', "")
+    page.type('[aria-label="Currency, No. 1"]', "rm")
+    assert page.value('[aria-label="Currency, No. 1"]') == "RM"
+    page.press('[aria-label="Currency, No. 1"]', "Tab")
+    assert page.value('[aria-label="Currency, No. 1"]') == "MYR"
+    page.expect_text(sgd(1), "393.52")
+    page.fill('[aria-label="Amount, No. 2"]', "44000")
+    page.press('[aria-label="Amount, No. 2"]', "Tab")
+    assert page.value('[aria-label="Amount, No. 2"]') == "44,000"
+    page.fill('[aria-label="Amount, No. 2"]', "abc")
+    page.press('[aria-label="Amount, No. 2"]', "Tab")
+    assert page.value('[aria-label="Amount, No. 2"]') == "abc"
+
+
+def test_the_photo_button_opens_and_closes_its_detail_row(page, shop, add_receipts):
+    add_receipts(shop, {**shop, "amount": 20.0})
+    assert page.attr(PHOTO_1, "aria-expanded") == "false"
+    page.click(PHOTO_1)
+    assert page.attr(PHOTO_1, "aria-expanded") == "true"
+    detail = 'tr.detail[data-no="1"]'
+    assert page.attr(f"{detail} td", "colspan") == "9"
+    assert page.count(f'{detail} img[alt="Receipt photo: Shop"]') == 1
+    assert page.text(f"{detail} a") == "Open full size"
+    assert page.attr(f"{detail} a", "target") == "_blank"
+    assert page.attr(f"{detail} a", "href") == page.attr(f"{detail} img", "src")
+    assert page.attr('[aria-label="Remarks, No. 1"]', "rows") == "3"
+    assert page.value('[aria-label="Remarks, No. 1"]') == "Lunch at Shop"
+    assert "File: receipt-1.png" in page.text(detail)
+    assert page.eval("[...document.querySelectorAll('#rows > tr')].map(tr => tr.className + tr.dataset.no)") == [
+        "receipt1", "detail1", "receipt2"]
+    page.click('[aria-label="Photo and remarks, No. 2, Shop"]')
+    assert page.count("tr.detail") == 2
+    page.click(f"{detail} button:text-is('Close')")
+    assert page.count("tr.detail") == 1
+    assert page.focused() == "Photo and remarks, No. 1, Shop"
+    assert page.attr(PHOTO_1, "aria-expanded") == "false"
+    page.click('[aria-label="Photo and remarks, No. 2, Shop"]')
+    assert page.count("tr.detail") == 0
+
+
+def test_a_pdf_name_the_server_did_not_render_previews_as_a_document(page, shop, add_receipts):
+    add_receipts(shop, data=[b"not a pdf"], names=["scan.pdf"])
+    assert page.count('tr.receipt[data-no="1"] img') == 0
+    page.click(PHOTO_1)
+    assert page.count('tr.detail object[type="application/pdf"][aria-label="Receipt Shop"]') == 1
+    assert page.count("tr.detail img") == 0

@@ -45,6 +45,15 @@
   td img { width:48px; height:48px; object-fit:cover; border:1px solid var(--line); border-radius:4px; display:block; }
   .photo { padding:0; border:0; background:none; cursor:pointer; }
   .doc-icon { display:block; width:48px; height:48px; line-height:48px; text-align:center; font-size:13px; color:var(--muted); border:1px solid var(--line); border-radius:4px; }
+  tr.detail td { background:var(--fill); }
+  .detail-body { display:flex; align-items:flex-start; gap:16px; }
+  .detail-photo img, .detail-photo object { width:auto; height:auto; max-width:320px; max-height:420px; border-radius:0; }
+  .detail-photo object { width:320px; height:420px; }
+  .detail-photo a { display:block; font-size:13px; margin-top:8px; }
+  .detail-fields { flex:1; display:flex; flex-direction:column; align-items:flex-start; gap:10px; }
+  .detail-fields .field, .detail-fields input, .detail-fields textarea { width:100%; }
+  .detail-fields textarea { font:inherit; }
+  .file-name { color:var(--muted); font-size:13px; margin:0; }
   .empty { color:var(--muted); text-align:center; padding:28px 10px; }
   .empty p { font-size:13px; margin:8px 0 0; }
 </style>
@@ -559,6 +568,7 @@ function joinTable(entry, data) {
     touched: false,
     separate: false,
     group: null,
+    open: false,
   };
   buildRow(row);
   state.rows.push(row);
@@ -596,11 +606,66 @@ function buildRow(row) {
 
   date.addEventListener('input', () => { row.date = date.value; edited(row); });
   country.addEventListener('change', () => { row.country = country.value; edited(row); });
-  category.addEventListener('change', () => { row.category = category.value; edited(row); });
-  currency.addEventListener('input', () => { row.currency = currencyCode(currency.value); edited(row); });
+  category.addEventListener('change', () => {
+    // A description that is empty or still the old category's default follows the new category.
+    const defaults = state.lists.descriptions || {};
+    const next = defaults[category.value];
+    if (next && (!row.description.trim() || row.description === defaults[row.category])) {
+      row.description = next;
+      if (row.el.description) row.el.description.value = next;
+    }
+    row.category = category.value;
+    edited(row);
+  });
+  currency.addEventListener('input', () => {
+    const caret = currency.selectionStart;
+    currency.value = currency.value.toUpperCase();
+    currency.setSelectionRange(caret, caret);
+    row.currency = currencyCode(currency.value);
+    edited(row);
+  });
+  currency.addEventListener('blur', () => { currency.value = row.currency; });
   amount.addEventListener('input', () => { row.amount = parseAmount(amount.value); edited(row); });
+  amount.addEventListener('blur', () => {
+    if (row.amount > 0) amount.value = formatAmount(row.amount, row.currency);
+  });
+  photo.addEventListener('click', () => {
+    row.open = !row.open;
+    render();
+  });
 
   row.el = { tr, no, photo, date, country, category, currency, amount, sgd, check };
+}
+
+function labelled(label, control) {
+  return el('label', { class: 'field' }, label, control);
+}
+
+// The row under a receipt: its picture, description, remarks and file name. Built on first opening.
+function buildDetail(row) {
+  const preview = row.pdfDoc
+    ? el('object', { type: 'application/pdf', data: row.picture })
+    : el('img', { src: row.picture });
+  const link = el('a', { href: row.picture, target: '_blank', rel: 'noopener', text: 'Open full size' });
+  const description = el('input', { type: 'text', autocomplete: 'off' });
+  description.value = row.description;
+  const remarks = el('textarea', { rows: '3' });
+  remarks.value = row.remarks;
+  const close = el('button', { type: 'button', text: 'Close' });
+  const detail = el('tr', { class: 'detail' }, el('td', { colspan: '9' }, el('div', { class: 'detail-body' },
+    el('div', { class: 'detail-photo' }, preview, link),
+    el('div', { class: 'detail-fields' }, labelled('Claim description', description), labelled('Remarks', remarks),
+      el('p', { class: 'file-name', text: 'File: ' + row.fileName }), close))));
+
+  description.addEventListener('input', () => { row.description = description.value; edited(row); });
+  remarks.addEventListener('input', () => { row.remarks = remarks.value; edited(row); });
+  close.addEventListener('click', () => {
+    row.open = false;
+    row.el.photo.focus();
+    render();
+  });
+
+  Object.assign(row.el, { detail, preview, description, remarks });
 }
 
 // Puts the nodes in order. The node that holds the keyboard focus is never taken out of the
@@ -636,8 +701,16 @@ function renderRows() {
     parts.currency.setAttribute('aria-label', 'Currency, No. ' + no);
     parts.amount.setAttribute('aria-label', 'Amount, No. ' + no);
     parts.sgd.textContent = conversionText(conversion(row));
+    parts.photo.setAttribute('aria-expanded', String(row.open));
+    if (!row.open) return;
+    if (!parts.detail) buildDetail(row);
+    parts.detail.dataset.no = no;
+    parts.description.setAttribute('aria-label', 'Claim description, No. ' + no);
+    parts.remarks.setAttribute('aria-label', 'Remarks, No. ' + no);
+    if (row.pdfDoc) parts.preview.setAttribute('aria-label', 'Receipt ' + name);
+    else parts.preview.alt = 'Receipt photo: ' + name;
   });
-  placeNodes($('rows'), state.rows.map((row) => row.el.tr));
+  placeNodes($('rows'), state.rows.flatMap((row) => (row.open ? [row.el.tr, row.el.detail] : [row.el.tr])));
 }
 
 function downloadState() {
