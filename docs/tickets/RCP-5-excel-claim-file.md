@@ -1,9 +1,9 @@
 ---
-key: RCP-4
+key: RCP-5
 title: Write the Excel claim file and download the whole claim
 line: feature
 ui: true
-depends_on: [RCP-1, RCP-2, RCP-3]
+depends_on: [RCP-1, RCP-2, RCP-3, RCP-4]
 files_expected: [app/xlsx_writer.py, app/tests/test_xlsx_writer.py, app/tests/test_receipt_tab.py, app/main.py, app/static/index.html, app/tests/test_claims_api.py]
 ---
 
@@ -330,9 +330,9 @@ The Download button is enabled by the rule of RCP-3 part B. A click runs these s
 ## Out of scope
 
 - Reading rates (RCP-2 part A) and the conversion functions (RCP-2 part B).
-- A manual rate for INR: a claim with an INR receipt fails with `bi_rates.UnsupportedCurrency`, and the page blocks such a claim earlier (RCP-3 part C).
+- A manual rate for INR: a claim with an INR receipt fails with `bi_rates.UnsupportedCurrency`, and the page blocks such a claim earlier (RCP-4 part A).
 - Rendering a PDF to the stored PNG (RCP-1 part C).
 - Resizing rows to the picture, image compression and more than one image per receipt.
-- The rule that enables the Download button (RCP-3 part B, RCP-3 part C).
+- The rule that enables the Download button (RCP-3 part B, RCP-4 part A).
 - Keeping a claim between page loads, and removing old files from `app/uploads/` and `app/outputs/`.
 - Sending the claim to any HR or finance system.
