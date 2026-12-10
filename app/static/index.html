@@ -138,6 +138,9 @@
 const OFFICE_CURRENCY = { ID: 'IDR', MY: 'MYR', SG: 'SGD' };
 const READERS = 2;
 const MAX_ROWS = 54;
+const CURRENCY_CODE = /^[A-Z]{3}$/;
+const IDR_RATE = Object.freeze({ status: 'ok', rate: 1, days: null });
+const NO_RATE_DETAIL = 'The app did not answer the rate request.';
 const LISTS_FAILED = "Couldn't load the template lists. Is the app server still running?";
 const NO_DETAIL = 'The server could not read this receipt.';
 const QUEUE_LABELS = { waiting: 'waiting', reading: 'reading…', failed: "couldn't read" };
@@ -234,7 +237,8 @@ function twoDigits(number) {
 // lists: null until the four template lists have loaded. rows: the receipts in claim order.
 // queue: the files waiting, being read or failed. batchRead: receipts read since the queue was last empty.
 // liveStatus: true while the status line follows the queue; a message from an action turns it off.
-const state = { lists: null, rows: [], queue: [], batchRead: 0, liveStatus: false };
+// rates: one entry per 'CODE:YYYY-MM', {status: 'loading'|'ok'|'error', rate, days, detail, retry}.
+const state = { lists: null, rows: [], queue: [], batchRead: 0, liveStatus: false, rates: new Map() };
 let nextRowId = 1;
 let listsLoaded;
 const listsReady = new Promise((resolve) => { listsLoaded = resolve; });
@@ -452,8 +456,71 @@ function flagsOf(row) {
   return [];
 }
 
+function currentClaimMonth() {
+  return claimMonth(state.rows.map((row) => row.date));
+}
+
+async function requestRate(code, month, entry) {
+  const [year, monthNumber] = month.split('-').map(Number);
+  let outcome;
+  try {
+    const response = await fetch('/api/rates?currency=' + encodeURIComponent(code) + '&year=' + year
+      + '&month=' + monthNumber);
+    const data = await response.json().catch(() => ({}));
+    if (response.ok && data.sell_rate_idr > 0) {
+      outcome = { status: 'ok', rate: data.sell_rate_idr, days: data.days };
+    } else {
+      outcome = { status: 'error', detail: typeof data.detail === 'string' && data.detail ? data.detail : NO_RATE_DETAIL,
+        retry: response.status !== 422 };
+    }
+  } catch (err) {
+    outcome = { status: 'error', detail: NO_RATE_DETAIL, retry: true };
+  }
+  if (state.rates.get(code + ':' + month) !== entry) return;  // dropped in the meantime by "Try again"
+  Object.assign(entry, outcome);
+  render();
+}
+
+// The rate entry of a currency and month, in IDR per unit. The first call for a key starts its
+// one request; IDR needs none.
+function rateFor(code, month) {
+  if (code === 'IDR') return IDR_RATE;
+  const key = code + ':' + month;
+  let entry = state.rates.get(key);
+  if (!entry) {
+    entry = { status: 'loading' };
+    state.rates.set(key, entry);
+    requestRate(code, month, entry);
+  }
+  return entry;
+}
+
+// The row's amount in SGD at the claim month's rates, unrounded.
 function conversion(row) {
-  return { state: 'incomplete' };
+  const month = currentClaimMonth();
+  const code = row.currency;
+  if (!month || !CURRENCY_CODE.test(code) || row.amount == null) return { state: 'incomplete' };
+  if (code === 'SGD') return { state: 'ok', value: row.amount };
+  const own = rateFor(code, month);
+  const target = rateFor('SGD', month);
+  if (own.status === 'error') return { state: 'error', code };
+  if (target.status === 'error') return { state: 'error', code: 'SGD' };
+  if (own.status === 'loading' || target.status === 'loading') return { state: 'pending' };
+  return { state: 'ok', value: row.amount * own.rate / target.rate };
+}
+
+function conversionText(converted) {
+  if (converted.state === 'ok') return formatNumber(converted.value, 2);
+  return { incomplete: '–', pending: 'rate…', error: 'no rate' }[converted.state];
+}
+
+function sheetMetaText() {
+  const dates = state.rows.map((row) => row.date);
+  const span = monthSpan(dates);
+  const month = claimMonth(dates);
+  return counted(state.rows.length, 'receipt') + (span ? ' dated ' + span : '') + '.'
+    + (month ? ' Claim month ' + monthLabel(month) + ", from most of the receipts: the form's Month and the "
+      + 'Bank Indonesia rates for every amount.' : '');
 }
 
 function isDone(row) {
@@ -568,6 +635,7 @@ function renderRows() {
     parts.category.setAttribute('aria-label', 'Category, No. ' + no);
     parts.currency.setAttribute('aria-label', 'Currency, No. ' + no);
     parts.amount.setAttribute('aria-label', 'Amount, No. ' + no);
+    parts.sgd.textContent = conversionText(conversion(row));
   });
   placeNodes($('rows'), state.rows.map((row) => row.el.tr));
 }
@@ -588,6 +656,7 @@ function render() {
   renderRows();
   $('emptyState').hidden = state.rows.length > 0;
   $('sheet').hidden = !state.rows.length;
+  $('sheetMeta').textContent = sheetMetaText();
   const download = downloadState();
   $('downloadBtn').disabled = download.disabled;
   $('downloadLabel').textContent = download.label;
