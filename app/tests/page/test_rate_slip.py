@@ -225,3 +225,24 @@ def test_total_note_names_pending_open_and_incomplete_rows(page, shop, add_recei
     page.fill('[aria-label="Amount, No. 1"]', "")
     assert page.text("#totalNote") == "Excludes 1 receipt missing a date, currency or amount."
     assert "bad" in page.attr("#totalNote", "class")
+
+
+BOXES = """(() => {
+    const main = document.querySelector('main').getBoundingClientRect();
+    const slip = document.querySelector('aside').getBoundingClientRect();
+    return {mainRight: main.right, mainBottom: main.bottom, mainWidth: main.width, slipLeft: slip.left,
+            slipTop: slip.top, mainTop: main.top};
+})()"""
+
+
+def test_the_slip_sits_beside_the_work_area(page):
+    boxes = page.eval(BOXES)
+    assert boxes["slipLeft"] >= boxes["mainRight"]
+    assert boxes["slipTop"] == boxes["mainTop"]
+
+
+def test_the_slip_moves_under_the_work_area_when_both_do_not_fit(page):
+    page.eval("document.querySelector('.layout').style.width = '390px'")
+    boxes = page.eval(BOXES)
+    assert boxes["slipTop"] >= boxes["mainBottom"]
+    assert boxes["mainWidth"] >= 300
