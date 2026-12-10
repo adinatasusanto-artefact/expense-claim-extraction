@@ -22,7 +22,7 @@ make setup          # creates app/.venv, installs packages, copies app/.env.exam
 # put your Gemini API key in app/.env (next section)
 make check-gemini   # sends one sample receipt to Gemini and prints the fields
 make run            # http://127.0.0.1:8000/
-make test           # 21 tests, no network
+make test           # every test, no network; the page tests drive headless Google Chrome on 127.0.0.1
 ```
 
 Then open the page and choose a file from `samples/`.
@@ -54,6 +54,7 @@ GEMINI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
 | `app/pdf_pages.py` | renders the first 3 pages of a PDF receipt as images with pypdfium2 |
 | `app/static/index.html` | the page |
 | `app/tests/` | pytest suite; the Gemini call is stubbed and any network call fails the test |
+| `app/tests/page/` | page tests: pytest serves the app on 127.0.0.1 with Gemini and Bank Indonesia stubbed and drives headless Google Chrome (or Playwright's Chromium: `app/.venv/bin/python3 -m playwright install chromium`); see ADR 0003 |
 | `template/expense-claim-template.xlsx` | blank claim form: sheets Expenses, Expenses_for_Glints, Receipt, Lists |
 | `samples/` | five synthetic receipts (MYR, IDR, USD, SGD; one as JPEG) |
 | `app/.bi_daily_cache.json` | Bank Indonesia daily Sell rates for September and October 2026 (MYR, SGD, USD; VND for October), the fixture for the rate tickets |
