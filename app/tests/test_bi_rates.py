@@ -1,3 +1,4 @@
+import sys
 from datetime import date
 
 import pytest
@@ -54,3 +55,26 @@ def test_normalize_currency_names_an_unknown_code_as_the_caller_gave_it():
     with pytest.raises(bi_rates.UnsupportedCurrency) as raised:
         bi_rates.normalize_currency("inr")
     assert str(raised.value) == "Bank Indonesia Kurs Transaksi does not quote 'inr'; enter its rate manually."
+
+
+def test_tests_never_reach_bank_indonesia():
+    with pytest.raises(AssertionError, match="a test tried to reach Bank Indonesia"):
+        bi_rates.fetch_daily_sell_rates("SGD", 2026, 9)
+
+
+@pytest.mark.parametrize("data", [None, {"categories": ["Sep 01, 2026"], "sell": None}])
+def test_a_page_without_a_sell_chart_raises_the_page_structure_error(data):
+    with pytest.raises(RuntimeError) as raised:
+        bi_rates._require_sell_chart(data, "SGD", 2026, 9)
+    assert str(raised.value) == ("Bank Indonesia's page returned no chart for SGD 2026-09; "
+                                 "its page structure may have changed since this module was written.")
+
+
+def test_a_page_with_a_sell_chart_is_passed_on_unchanged():
+    data = {"categories": ["Sep 01, 2026"], "sell": [14016.61]}
+    assert bi_rates._require_sell_chart(data, "SGD", 2026, 9) == data
+
+
+def test_importing_the_app_loads_no_playwright():
+    import main  # noqa: F401
+    assert "playwright" not in sys.modules
