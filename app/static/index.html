@@ -118,7 +118,77 @@
 <script>
 const OFFICE_CURRENCY = { ID: 'IDR', MY: 'MYR', SG: 'SGD' };
 const LISTS_FAILED = "Couldn't load the template lists. Is the app server still running?";
+const WHOLE_UNIT_CURRENCIES = ['IDR', 'JPY', 'KRW', 'VND'];
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const $ = (id) => document.getElementById(id);
+
+// The amount a user typed, in either separator style. No amount gives null.
+function parseAmount(text) {
+  let typed = String(text == null ? '' : text).replace(/\s/g, '');
+  if (typed.includes(',') && typed.includes('.')) {
+    typed = typed.lastIndexOf(',') > typed.lastIndexOf('.')
+      ? typed.replace(/\./g, '').replace(',', '.')
+      : typed.replace(/,/g, '');
+  } else if (/^-?\d+,\d{1,2}$/.test(typed)) {
+    typed = typed.replace(',', '.');
+  } else {
+    typed = typed.replace(/,/g, '');
+  }
+  if (!/^-?(\d+\.?\d*|\.\d+)$/.test(typed)) return null;
+  const value = Number(typed);
+  return Number.isFinite(value) ? value : null;
+}
+
+function formatNumber(value, digits) {
+  return value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+function formatAmount(value, code) {
+  return formatNumber(value, WHOLE_UNIT_CURRENCIES.includes(code) ? 0 : 2);
+}
+
+function currencyCode(text) {
+  const code = String(text == null ? '' : text).trim().toUpperCase();
+  return code === 'RM' ? 'MYR' : code;
+}
+
+function monthOf(date) {
+  const month = typeof date === 'string' ? date.slice(0, 7) : '';
+  return /^\d{4}-\d{2}$/.test(month) ? month : '';
+}
+
+// The rule of convert.claim_month: the most common receipt month, a tie to the later one.
+function claimMonth(dates) {
+  const counts = new Map();
+  for (const month of dates.map(monthOf)) {
+    if (month) counts.set(month, (counts.get(month) || 0) + 1);
+  }
+  let best = '';
+  for (const [month, count] of counts) {
+    if (!best || count > counts.get(best) || (count === counts.get(best) && month > best)) best = month;
+  }
+  return best;
+}
+
+function monthName(month) {
+  return MONTH_NAMES[Number(month.slice(5)) - 1] || month.slice(5);
+}
+
+function monthLabel(month) {
+  return monthName(month) + ' ' + month.slice(0, 4);
+}
+
+// "Sep and Oct 2026"; every month carries its year when the dates cover more than one year.
+function monthSpan(dates) {
+  const months = [...new Set(dates.map(monthOf).filter(Boolean))].sort();
+  if (!months.length) return '';
+  const oneYear = months.every((month) => month.slice(0, 4) === months[0].slice(0, 4));
+  const names = months.map(oneYear ? monthName : monthLabel);
+  const last = names.pop();
+  const listed = names.length ? names.join(', ') + ' and ' + last : last;
+  return oneYear ? listed + ' ' + months[0].slice(0, 4) : listed;
+}
+
 // lists: null until the four template lists have loaded.
 const state = { lists: null };
 let listsLoaded;
