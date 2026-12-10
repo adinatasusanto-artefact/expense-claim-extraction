@@ -105,7 +105,8 @@ def test_connection_failure_hides_the_key(monkeypatch):
     with pytest.raises(vision.ExtractionError) as info:
         vision.extract_receipt_images([("image/png", b"x")])
     assert "test-key" not in str(info.value)
-    assert "ConnectionError" in str(info.value)
+    assert str(info.value) == ("Can't reach Gemini at https://generativelanguage.googleapis.com/v1beta/openai. "
+                               "Check the network connection and press Retry.")
 
 
 def parse(**fields):
@@ -197,3 +198,53 @@ def test_raw_response_keeps_the_reply_outside_as_dict():
     result = vision.parse_extraction_response(GOOD)
     assert result.raw_response == GOOD
     assert "raw_response" not in result.as_dict()
+
+
+def test_prompt_embeds_both_lists_and_states_the_rules():
+    assert str(lists.CATEGORIES) in vision.PROMPT
+    assert str(lists.COUNTRIES_OF_BOOKING) in vision.PROMPT
+    for rule in ["country_of_booking", "YYYY-MM-DD", "check-in", "Meal", "null", "80 characters"]:
+        assert rule in vision.PROMPT
+
+
+@pytest.mark.parametrize("count", [1, 2, 3])
+def test_text_part_names_consecutive_pages_when_there_are_several(monkeypatch, count):
+    seen = {}
+    monkeypatch.setattr(vision.requests, "post",
+                        lambda url, headers, json, timeout: seen.update(json=json) or answer(GOOD))
+    vision.extract_receipt_images([("image/png", b"x")] * count)
+    parts = seen["json"]["messages"][0]["content"]
+    assert len(parts) == count + 1
+    suffix = "" if count == 1 else f" The {count} images are consecutive pages of this one receipt."
+    assert parts[0]["text"] == vision.PROMPT + suffix
+
+
+def test_no_image_is_refused():
+    with pytest.raises(vision.ExtractionError) as info:
+        vision.extract_receipt_images([])
+    assert str(info.value) == "No receipt image to read."
+
+
+def test_missing_key_message_says_where_the_key_goes(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    with pytest.raises(vision.ExtractionError) as info:
+        vision.extract_receipt_images([("image/png", b"x")])
+    assert str(info.value) == vision.MISSING_KEY_MESSAGE == "GEMINI_API_KEY is not set. Add it to app/.env."
+
+
+def test_error_status_reads_as_could_not_read_the_receipt(monkeypatch):
+    monkeypatch.setattr(vision.requests, "post", lambda *a, **k: FakeResponse(
+        status_code=400, body=[{"error": {"message": "API key not valid."}}]))
+    with pytest.raises(vision.ExtractionError) as info:
+        vision.extract_receipt_images([("image/png", b"x")])
+    assert str(info.value) == "Gemini could not read the receipt: 400: API key not valid."
+
+
+def test_other_request_failure_names_only_the_error_class(monkeypatch):
+    def boom(*args, **kwargs):
+        raise requests.ReadTimeout("Bearer test-key timed out")
+
+    monkeypatch.setattr(vision.requests, "post", boom)
+    with pytest.raises(vision.ExtractionError) as info:
+        vision.extract_receipt_images([("image/png", b"x")])
+    assert str(info.value) == "Gemini could not read the receipt: ReadTimeout"

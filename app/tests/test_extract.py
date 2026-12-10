@@ -57,3 +57,12 @@ def test_extract_lets_a_reply_without_category_end_in_500(monkeypatch):
     stub_model(monkeypatch, "[1, 2]")
     quiet = TestClient(main.app, base_url="http://127.0.0.1", raise_server_exceptions=False)
     assert upload("cafe.png", sample("receipt-01-cafe-myr.png"), "image/png", http=quiet).status_code == 500
+
+
+def test_extract_without_a_key_answers_500_and_stores_nothing(model, monkeypatch, tmp_path):
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    response = upload("cafe.png", sample("receipt-01-cafe-myr.png"), "image/png")
+    assert response.status_code == 500
+    assert response.json()["detail"] == "GEMINI_API_KEY is not set. Add it to app/.env."
+    assert model == []
+    assert list(tmp_path.iterdir()) == []
