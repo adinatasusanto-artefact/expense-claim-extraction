@@ -56,6 +56,10 @@
   .file-name { color:var(--muted); font-size:13px; margin:0; }
   .group-hint { color:var(--muted); font-weight:400; margin-left:8px; }
   .flags { font-size:13px; }
+  .dup { border:1px solid var(--line); background:#fff; padding:10px; width:100%; }
+  .dup p { font-size:13px; margin:4px 0 8px; }
+  .dup-other { display:flex; align-items:center; gap:10px; font-size:13px; margin-bottom:8px; }
+  .dup-other img { width:48px; height:48px; }
   .empty { color:var(--muted); text-align:center; padding:28px 10px; }
   .empty p { font-size:13px; margin:8px 0 0; }
 </style>
@@ -151,6 +155,7 @@ const OFFICE_CURRENCY = { ID: 'IDR', MY: 'MYR', SG: 'SGD' };
 const READERS = 2;
 const MAX_ROWS = 54;
 const CURRENCY_CODE = /^[A-Z]{3}$/;
+const DUPLICATE_TOLERANCE = 0.005 + 1e-9;  // "within 0.005", with room for binary rounding
 const IDR_RATE = Object.freeze({ status: 'ok', rate: 1, days: null });
 const NO_RATE_DETAIL = 'The app did not answer the rate request.';
 const LISTS_FAILED = "Couldn't load the template lists. Is the app server still running?";
@@ -480,7 +485,34 @@ function flagsOf(row) {
   const converted = conversion(row);
   if (converted.state === 'error') block('No Bank Indonesia rate for ' + converted.code, 'currency', true);
   if (!row.country) flags.push({ kind: 'look', text: 'Country not set', field: null, rate: false });
+  const duplicate = duplicateOf(row);
+  if (duplicate) {
+    const no = state.rows.indexOf(duplicate.of) + 1;
+    flags.push({ kind: 'look', field: null, rate: false, dupOf: duplicate.of, sameFile: duplicate.sameFile,
+      text: (duplicate.sameFile ? 'Same photo as No. ' : 'Same date and amount as No. ') + no });
+  }
   return flags;
+}
+
+// The earlier row this one may repeat: first the same file, then the same date, currency and amount.
+// A row the user confirmed as separate is never compared again.
+function duplicateOf(row) {
+  const index = state.rows.indexOf(row);
+  if (row.separate || index < 1) return null;
+  const earlier = state.rows.slice(0, index);
+  const sameFile = row.sha ? earlier.find((other) => other.sha === row.sha) : null;
+  if (sameFile) return { of: sameFile, sameFile: true };
+  if (!row.date || row.amount == null) return null;
+  const near = earlier.find((other) => other.date === row.date && other.currency === row.currency
+    && other.amount != null && Math.abs(other.amount - row.amount) <= DUPLICATE_TOLERANCE);
+  return near ? { of: near, sameFile: false } : null;
+}
+
+function keepBoth(row) {
+  row.separate = true;
+  setStatus('Kept No. ' + (state.rows.indexOf(row) + 1) + ' as a separate receipt.');
+  render();
+  row.el.description.focus();
 }
 
 function onlyRateFlags(flags) {
@@ -522,8 +554,8 @@ function focusLookRow(row) {
 
 function acceptRow(row) {
   const index = state.rows.indexOf(row);
+  if (duplicateOf(row)) row.separate = true;
   row.checked = true;
-  row.separate = true;
   row.group = 'ok';
   row.rateOnly = false;
   setStatus('No. ' + (index + 1) + ' accepted.');
@@ -790,7 +822,7 @@ function buildRow(row) {
   });
   tick.addEventListener('change', () => {
     row.checked = tick.checked;
-    if (row.checked) row.separate = true;
+    if (row.checked && duplicateOf(row)) row.separate = true;
     edited(row);
   });
 
@@ -815,9 +847,20 @@ function buildDetail(row) {
   const remarks = el('textarea', { rows: '3' });
   remarks.value = row.remarks;
   const close = el('button', { type: 'button', text: 'Close' });
+  const dupTitle = el('strong', { class: 'dup-title' });
+  const dupText = el('p');
+  const dupThumb = el('span', { class: 'dup-thumb' });
+  const dupLine = el('span');
+  const dupRemove = el('button', { type: 'button', text: 'Duplicate, remove this one' });
+  const dupKeep = el('button', { type: 'button', text: 'Not a duplicate, keep both' });
+  const dup = el('div', { class: 'dup', hidden: '' }, dupTitle, dupText,
+    el('div', { class: 'dup-other' }, dupThumb, dupLine), dupRemove, ' ', dupKeep);
+  dupRemove.addEventListener('click', () => removeRow(row));
+  dupKeep.addEventListener('click', () => keepBoth(row));
+  Object.assign(row.el, { dup, dupTitle, dupText, dupThumb, dupLine });
   const detail = el('tr', { class: 'detail' }, el('td', { colspan: '9' }, el('div', { class: 'detail-body' },
     el('div', { class: 'detail-photo' }, preview, link),
-    el('div', { class: 'detail-fields' }, labelled('Claim description', description), labelled('Remarks', remarks),
+    el('div', { class: 'detail-fields' }, dup, labelled('Claim description', description), labelled('Remarks', remarks),
       el('p', { class: 'file-name', text: 'File: ' + row.fileName }), close))));
 
   description.addEventListener('input', () => { row.description = description.value; edited(row); });
@@ -847,6 +890,26 @@ function placeNodes(parent, wanted) {
   const at = wanted.indexOf(anchor);
   anchor.before(...wanted.slice(0, at));
   anchor.after(...wanted.slice(at + 1));
+}
+
+// The box in the detail row that shows the earlier receipt a possible duplicate repeats.
+function renderDuplicateBox(row, duplicate) {
+  const parts = row.el;
+  parts.dup.hidden = !duplicate;
+  if (!duplicate) return;
+  const other = duplicate.dupOf;
+  const no = state.rows.indexOf(other) + 1;
+  parts.dupTitle.textContent = (duplicate.sameFile ? 'Same photo as No. ' : 'Looks like No. ') + no;
+  parts.dupText.textContent = duplicate.sameFile
+    ? 'This exact file is already on the claim. Remove it unless you meant to claim it twice.'
+    : 'Same date, currency and amount as a receipt already on the claim. Compare the photos and decide.';
+  parts.dupLine.textContent = ['No. ' + no, receiptName(other), other.date || 'no date',
+    (other.currency || '???') + ' ' + (other.amount == null ? '–' : formatAmount(other.amount, other.currency))]
+    .join(' · ');
+  if (parts.dupThumbOf !== other) {
+    parts.dupThumbOf = other;
+    parts.dupThumb.replaceChildren(thumbnail(other));
+  }
 }
 
 // The row focus is leaving right now; render() treats it as no longer focused.
@@ -897,6 +960,7 @@ function renderRows() {
     parts.remarks.setAttribute('aria-label', 'Remarks, No. ' + no);
     if (row.pdfDoc) parts.preview.setAttribute('aria-label', 'Receipt ' + name);
     else parts.preview.alt = 'Receipt photo: ' + name;
+    renderDuplicateBox(row, seen.duplicate);
   });
   // "Needs a look" on top, each group in claim order. The second header shows when both have rows.
   const nodesOf = (row) => (row.open ? [row.el.tr, row.el.detail] : [row.el.tr]);
