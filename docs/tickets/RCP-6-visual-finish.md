@@ -1,9 +1,9 @@
 ---
-key: RCP-5
+key: RCP-6
 title: Finish the page in the till-slip design
 line: feature
 ui: true
-depends_on: [RCP-3, RCP-4]
+depends_on: [RCP-3, RCP-4, RCP-5]
 files_expected: [app/static/index.html]
 ---
 
@@ -145,7 +145,7 @@ Other containers:
 2. At a viewport of 1440 by 900 with two receipts, the page has two columns, the slip is between 320 and 380px wide, the header band and the slip stay in view after the page scrolls by 600px, and the total figure computes to `font-size: 40px`, weight 700, colour `rgb(200, 32, 47)` in a Roboto Mono stack.
 3. At a viewport of 1024 by 800 the slip sits below the table with a width of at most 560px, the header scrolls away with the page, and the table header shows the compact `TOTAL SGD` figure; at 480 by 800 the Download button spans the header's content width.
 4. A text search of the page's CSS finds `#C8202F` or `var(--red)` only in rules for the total, errors, invalid fields and the excluded-receipts note; an Amount cell with a blocking flag shows a red underline, and a focused cell shows an ink border.
-5. With `prefers-reduced-motion: reduce` emulated, a new receipt's slip line and table row appear with no animation (`animation-name: none`), and every behaviour criterion of RCP-3 part A to RCP-4 part C still passes.
+5. With `prefers-reduced-motion: reduce` emulated, a new receipt's slip line and table row appear with no animation (`animation-name: none`), and every behaviour criterion of RCP-3 part A to RCP-5 part C still passes.
 
 ## Out of scope
 

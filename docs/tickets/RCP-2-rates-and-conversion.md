@@ -187,7 +187,7 @@ def claim_month(dates: list[str | None]) -> str   # "YYYY-MM", or "" when no dat
 - A tie goes to the later month.
 - The claim month fills the form's Month cell, and every receipt converts at that month's rates, whatever its own date. A receipt dated 2 October on a September claim converts at September's rates.
 
-The page applies the same rule in JavaScript on every render (RCP-3 part B) and sends the result as `claim_month` when the file is built (RCP-4 part C). `claim_month` in Python is the reference for the rule and its tests.
+The page applies the same rule in JavaScript on every render (RCP-3 part B) and sends the result as `claim_month` when the file is built (RCP-5 part C). `claim_month` in Python is the reference for the rule and its tests.
 
 #### Rate of the month
 The rate of a currency for the claim month is `bi_rates.monthly_sell_rate(code, year, month)`: the highest daily Sell rate Bank Indonesia published in that month, in IDR per 1 unit (part A).
@@ -266,9 +266,9 @@ The employee is reimbursed in the currency of cell D3 (default: the office's cur
 
 ## Out of scope
 
-- Rates in the page: the review table's converted column (RCP-3 part B) and the rate slip (RCP-3 part D).
-- A manual rate field for INR. An INR receipt is flagged (RCP-3 part C).
+- Rates in the page: the review table's converted column (RCP-3 part B) and the rate slip (RCP-4 part B).
+- A manual rate field for INR. An INR receipt is flagged (RCP-4 part A).
 - Running the scraper inside a container or in CI.
 - The converted column in the review table and the claim month shown in the page (RCP-3 part B).
-- The rate slip (RCP-3 part D).
-- Writing the rate table and the amount formulas to the Excel file (RCP-4 part A).
+- The rate slip (RCP-4 part B).
+- Writing the rate table and the amount formulas to the Excel file (RCP-5 part A).

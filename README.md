@@ -56,7 +56,7 @@ GEMINI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
 | `samples/` | five synthetic receipts (MYR, IDR, USD, SGD; one as JPEG) |
 | `app/.bi_daily_cache.json` | Bank Indonesia daily Sell rates for September and October 2026 (MYR, SGD, USD; VND for October), the fixture for the rate tickets |
 | `tools/` | `make_template.py`, `make_sample_receipts.py`, `check_gemini.py` |
-| `docs/tickets/` | the 5 tickets of the rebuild, also filed as GitHub issues |
+| `docs/tickets/` | the 6 tickets of the rebuild, also filed as GitHub issues |
 
 ## Tickets
 
@@ -66,9 +66,10 @@ Each ticket is one part of the finished app with its behaviour and numbered acce
 |---|---|---|
 | [RCP-1](docs/tickets/RCP-1-receipt-reading.md) | template lists, full extraction rules, PDF receipts | skeleton |
 | [RCP-2](docs/tickets/RCP-2-rates-and-conversion.md) | Bank Indonesia daily Sell rates with cache, claim month, cross-rate to SGD | skeleton |
-| [RCP-3](docs/tickets/RCP-3-claim-screen.md) | claim header form, review table, flags, rate slip | RCP-1, RCP-2 |
-| [RCP-4](docs/tickets/RCP-4-excel-claim-file.md) | Excel writer, Receipt tab with images, batch download | RCP-1, RCP-2, RCP-3 |
-| [RCP-5](docs/tickets/RCP-5-visual-finish.md) | the till-slip design | RCP-3, RCP-4 |
+| [RCP-3](docs/tickets/RCP-3-claim-screen.md) | claim header form, review table | RCP-1, RCP-2 |
+| [RCP-4](docs/tickets/RCP-4-flags-and-rate-slip.md) | flags, possible duplicates, rate slip | RCP-2, RCP-3 |
+| [RCP-5](docs/tickets/RCP-5-excel-claim-file.md) | Excel writer, Receipt tab with images, batch download | RCP-1, RCP-2, RCP-3, RCP-4 |
+| [RCP-6](docs/tickets/RCP-6-visual-finish.md) | the till-slip design | RCP-3, RCP-4, RCP-5 |
 
 RCP-1 and RCP-2 can run side by side. The same tickets are filed as GitHub issues.
 

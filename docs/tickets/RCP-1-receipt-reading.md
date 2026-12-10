@@ -221,7 +221,7 @@ The endpoint decides by content (`is_pdf` on the uploaded bytes). File name and 
 An image upload behaves as before: stored under its own extension (default `.jpg`), sent to the model with its own media type.
 
 #### Stored image
-`GET /api/receipts/{receipt_id}/image` serves the stored PNG for a PDF upload with content type `image/png`. The page shows this picture for a PDF receipt (RCP-3 part B), and the Receipt tab embeds it (RCP-4 part B).
+`GET /api/receipts/{receipt_id}/image` serves the stored PNG for a PDF upload with content type `image/png`. The page shows this picture for a PDF receipt (RCP-3 part B), and the Receipt tab embeds it (RCP-5 part B).
 
 ### Upload handling and unhandled answers
 
@@ -262,9 +262,9 @@ These rules replace nothing in the skeleton: its `POST /api/extract` already fol
 
 - The header form that shows clients, projects and Chargeable options (RCP-3 part A).
 - The category and country selects in the review table (RCP-3 part B).
-- Validation of a claim row against the lists when the file is written (RCP-4 part A, RCP-4 part C).
+- Validation of a claim row against the lists when the file is written (RCP-5 part A, RCP-5 part C).
 - Showing the new fields in the page (RCP-3 part B).
-- Flags for missing fields (RCP-3 part C).
+- Flags for missing fields (RCP-4 part A).
 - The stored picture in the review table and the page's preview of a receipt (RCP-3 part B).
-- Embedding the stored PNG in the Receipt sheet (RCP-4 part B).
+- Embedding the stored PNG in the Receipt sheet (RCP-5 part B).
 - Pages after the third: they are never read.
