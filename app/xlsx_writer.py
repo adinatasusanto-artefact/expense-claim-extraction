@@ -10,6 +10,7 @@ from datetime import date
 from pathlib import Path
 
 from openpyxl import load_workbook
+from openpyxl.drawing.image import Image
 
 import convert
 import lists
@@ -76,6 +77,7 @@ RATE_ROWS = range(2, 10)          # Expenses!H2:I9
 RATE_FORMAT = "#,##0.0000"
 UNSET_COLUMN_WIDTH = 8.43         # what a spreadsheet program shows for a column the template sets no width for
 MAX_COLUMN_WIDTH = 120
+FIRST_RECEIPT_ROW = 11            # Receipt!B11 holds the picture of receipt No. 1
 
 
 def write_claims(template_path, output_path, items: list[tuple[Claim, str | os.PathLike]],
@@ -102,6 +104,7 @@ def write_claims(template_path, output_path, items: list[tuple[Claim, str | os.P
         _fill_expenses(workbook["Expenses"], header, claims, rates)
         if "Expenses_for_Glints" in workbook.sheetnames:
             _fill_glints(workbook["Expenses_for_Glints"], header, claims)
+        _embed_receipts(workbook["Receipt"], [image_path for _, image_path in items])
         workbook.save(temporary)
         os.replace(temporary, output_path)
     except BaseException:
@@ -208,3 +211,23 @@ def _widen_columns(ws, letters: str) -> None:
         current = ws.column_dimensions[letter].width if letter in ws.column_dimensions else UNSET_COLUMN_WIDTH
         if needed > current:
             ws.column_dimensions[letter].width = needed
+
+
+def _embed_receipts(ws, image_paths: list) -> None:
+    """Each receipt's picture at the top-left corner of the cell beside its number."""
+    ws._images = []
+    for row, image_path in enumerate(image_paths, start=FIRST_RECEIPT_ROW):
+        image = Image(image_path)
+        _fit_image_to_cell(image, ws, row, "B")
+        ws.add_image(image, f"B{row}")
+
+
+def _fit_image_to_cell(img, ws, row, column, margin=0.92):
+    """Scales the image down to fit inside its cell, keeping the aspect ratio. Never enlarges."""
+    row_height_pt = ws.row_dimensions[row].height or 15.0
+    col_width_units = ws.column_dimensions[column].width or 8.43
+    max_height_px = row_height_pt * (96 / 72) * margin
+    max_width_px = (col_width_units * 7 + 5) * margin
+    scale = min(max_width_px / img.width, max_height_px / img.height, 1.0)
+    img.width = int(img.width * scale)
+    img.height = int(img.height * scale)
