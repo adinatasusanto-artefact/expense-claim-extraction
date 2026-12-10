@@ -137,6 +137,7 @@
 <script>
 const OFFICE_CURRENCY = { ID: 'IDR', MY: 'MYR', SG: 'SGD' };
 const READERS = 2;
+const MAX_ROWS = 54;
 const LISTS_FAILED = "Couldn't load the template lists. Is the app server still running?";
 const NO_DETAIL = 'The server could not read this receipt.';
 const QUEUE_LABELS = { waiting: 'waiting', reading: 'reading…', failed: "couldn't read" };
@@ -383,13 +384,21 @@ function pump() {
   }
 }
 
+// Receipts in the table plus files in the queue never exceed MAX_ROWS; the rest are left out.
 function enqueue(files) {
   if (!files.length) return;
+  const room = Math.max(0, MAX_ROWS - state.rows.length - state.queue.length);
+  const leftOut = files.length - Math.min(files.length, room);
   if (!state.queue.length) state.batchRead = 0;
-  for (const file of files) state.queue.push({ file, name: file.name, sha: null, status: 'waiting', detail: '' });
+  for (const file of files.slice(0, room)) {
+    state.queue.push({ file, name: file.name, sha: null, status: 'waiting', detail: '' });
+  }
   state.liveStatus = true;
   pump();
   render();
+  if (leftOut) {
+    setStatus('The claim template holds ' + MAX_ROWS + ' receipts; ' + counted(leftOut, 'file') + ' left out.', 'bad');
+  }
 }
 
 function retryEntry(entry) {

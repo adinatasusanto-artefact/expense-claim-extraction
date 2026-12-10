@@ -154,3 +154,23 @@ def test_row_controls_carry_their_column_and_number_labels(page, shop, add_recei
     assert page.attr('[aria-label="Date, No. 3"]', "type") == "date"
     assert page.texts("#sheet thead th") == ["No.", "Photo", "Date", "Country", "Category", "Currency", "Amount",
                                              "In SGD", "Checked"]
+
+
+def test_files_beyond_54_are_left_out_with_a_message(page, model, shop):
+    model.reply(shop)
+    page.hold(EXTRACT)
+    page.set_files("#files", [png(f"r{n}.png") for n in range(60)])
+    page.expect_text("#status", "The claim template holds 54 receipts; 6 files left out.")
+    assert page.count("#queue li") == 54
+    assert "bad" in page.attr("#status", "class")
+    page.set_files("#files", [png("r60.png")])
+    page.expect_text("#status", "The claim template holds 54 receipts; 1 file left out.")
+    assert page.count("#queue li") == 54
+
+
+def test_the_54_limit_counts_rows_and_queued_files(page, shop, add_receipts):
+    add_receipts(shop, {**shop, "amount": 20.0})
+    page.hold(EXTRACT)
+    page.set_files("#files", [png(f"r{n}.png") for n in range(53)])
+    page.expect_text("#status", "The claim template holds 54 receipts; 1 file left out.")
+    assert page.count("#queue li") == 52
