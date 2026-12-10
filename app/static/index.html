@@ -8,133 +8,1252 @@
   :root { --ink:#111; --muted:#5f6368; --line:#d8d8d8; --fill:#f2f2f2; --bad:#b3261e; --ok:#1e6b3a; }
   * { box-sizing: border-box; }
   body { margin:0; font:15px/1.45 Roboto, system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:#fff; }
-  header { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:14px 24px; border-bottom:1px solid var(--line); }
+  header { padding:14px 24px; border-bottom:1px solid var(--line); }
+  .head-row { display:flex; align-items:center; gap:16px; }
+  .field { display:flex; flex-direction:column; font-size:13px; color:var(--muted); }
+  .push { margin-left:auto; }
+  fieldset { margin:12px 0 0; padding:8px 12px 10px; border:1px solid var(--line); }
+  legend { font-size:13px; color:var(--muted); padding:0 4px; }
+  [hidden] { display:none !important; }
+  details { border:1px solid var(--line); padding:8px 12px; margin-bottom:16px; }
+  summary { cursor:pointer; }
+  summary span { color:var(--muted); font-size:13px; margin-left:8px; }
+  details .head-row { margin-top:10px; }
   h1 { font-size:18px; margin:0; font-weight:600; }
+  h2 { font-size:16px; margin:0; font-weight:600; }
   .pill { font-size:13px; padding:4px 10px; border:1px solid var(--line); border-radius:999px; color:var(--muted); }
   .pill.ok { color:var(--ok); border-color:var(--ok); }
   .pill.bad { color:var(--bad); border-color:var(--bad); }
-  main { max-width:1080px; margin:0 auto; padding:24px; }
-  .drop { display:block; border:2px dashed var(--line); border-radius:8px; padding:28px; text-align:center; background:var(--fill); cursor:pointer; }
+  .layout { display:flex; align-items:flex-start; gap:24px; padding:24px; }
+  main { flex:1; min-width:0; }
+  aside { flex:none; width:320px; border:1px solid var(--line); padding:14px 16px; font-variant-numeric:tabular-nums; }
+  #slipWho, .line-sub, .line-orig, .line-error { color:var(--muted); font-size:13px; margin:0; }
+  #lines { list-style:none; margin:12px 0; padding:0; }
+  #lines li { display:flex; align-items:flex-start; gap:10px; padding:8px 0; border-bottom:1px solid var(--line); }
+  #lines img, #lines .doc-icon { width:32px; height:32px; line-height:32px; object-fit:cover; border:1px solid var(--line); flex:none; }
+  .line-text { flex:1; min-width:0; }
+  .line-desc, .line-value { display:block; }
+  .line-sub, .line-orig, .line-error { display:block; }
+  .line-money { text-align:right; }
+  #lines li[data-state="error"] .line-value { color:var(--bad); }
+  .total-line { display:flex; justify-content:space-between; gap:16px; margin:12px 0 0; font-weight:600; }
+  #totalNote { color:var(--muted); font-size:13px; margin:8px 0 0; min-height:20px; }
+  #totalNote.bad { color:var(--bad); }
+  #sheetTotal { font-variant-numeric:tabular-nums; }
+  h3 { font-size:13px; font-weight:600; margin:16px 0 8px; }
+  #rates { margin:0; }
+  #rates dt { font-size:13px; color:var(--muted); margin-top:8px; }
+  #rates dd { margin:0; }
+  .rate-main, .rate-small { display:block; }
+  .rate-small, .slip-note { color:var(--muted); font-size:13px; white-space:pre-wrap; }
+  aside .empty { padding:12px 0; font-size:13px; }
+  .drop { display:block; border:2px dashed var(--line); border-radius:8px; padding:28px; text-align:center; background:var(--fill); }
   .drop.over, .drop:focus-within { border-color:var(--ink); }
   .drop input { position:absolute; opacity:0; width:1px; height:1px; }
   .drop strong { display:block; font-size:16px; }
-  .drop span { color:var(--muted); font-size:13px; }
+  .drop span { display:block; color:var(--muted); font-size:13px; margin-bottom:8px; }
   #status { min-height:22px; margin:12px 0; color:var(--muted); }
+  #status.bad { color:var(--bad); }
+  #queue { margin:12px 0; padding:0 0 0 24px; }
+  #queue li { padding:2px 0; }
+  .queue-label { color:var(--muted); font-size:13px; margin:0 8px; }
+  .sheet-head { display:flex; align-items:center; gap:16px; }
+  #sheetMeta { color:var(--muted); font-size:13px; margin:4px 0 12px; }
   table { width:100%; border-collapse:collapse; }
   th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:middle; }
   th { background:var(--fill); font-size:13px; font-weight:600; }
-  td.num { text-align:right; font-variant-numeric:tabular-nums; }
+  td.num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  th { white-space:nowrap; }
+  td.no, td input { font-variant-numeric:tabular-nums; }
   td img { width:48px; height:48px; object-fit:cover; border:1px solid var(--line); border-radius:4px; display:block; }
-  tr.failed td { color:var(--bad); }
+  .photo { padding:0; border:0; background:none; cursor:pointer; }
+  .doc-icon { display:block; width:48px; height:48px; line-height:48px; text-align:center; font-size:13px; color:var(--muted); border:1px solid var(--line); border-radius:4px; }
+  tr.detail td { background:var(--fill); }
+  .detail-body { display:flex; align-items:flex-start; gap:16px; }
+  .detail-photo img, .detail-photo object { width:auto; height:auto; max-width:320px; max-height:420px; border-radius:0; }
+  .detail-photo object { width:320px; height:420px; }
+  .detail-photo a { display:block; font-size:13px; margin-top:8px; }
+  .detail-fields { flex:1; display:flex; flex-direction:column; align-items:flex-start; gap:10px; }
+  .detail-fields .field, .detail-fields input, .detail-fields textarea { width:100%; }
+  .detail-fields textarea { font:inherit; }
+  .file-name { color:var(--muted); font-size:13px; margin:0; }
+  .group-hint { color:var(--muted); font-weight:400; margin-left:8px; }
+  .flags { font-size:13px; }
+  .dup { border:1px solid var(--line); background:#fff; padding:10px; width:100%; }
+  .dup p { font-size:13px; margin:4px 0 8px; }
+  .dup-other { display:flex; align-items:center; gap:10px; font-size:13px; margin-bottom:8px; }
+  .dup-other img { width:48px; height:48px; }
   .empty { color:var(--muted); text-align:center; padding:28px 10px; }
+  .empty p { font-size:13px; margin:8px 0 0; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Expense Claim</h1>
-  <span class="pill" id="health">Checking Gemini…</span>
+  <div class="head-row">
+    <h1>Expense Claim</h1>
+    <label class="field" for="employee_name">Employee
+      <input type="text" id="employee_name" placeholder="Your full name" autocomplete="name">
+    </label>
+    <label class="field" for="office">Office
+      <select id="office">
+        <option>SG</option><option>MY</option><option selected>ID</option>
+      </select>
+    </label>
+    <label class="field" for="payout_currency">Reimburse in
+      <select id="payout_currency">
+        <option>SGD</option><option selected>IDR</option><option>MYR</option><option>USD</option><option>EUR</option>
+        <option>GBP</option><option>AUD</option><option>JPY</option><option>CNY</option><option>HKD</option>
+        <option>KRW</option><option>PHP</option><option>THB</option><option>VND</option><option>AED</option>
+      </select>
+    </label>
+    <span class="pill push" id="health">Checking Gemini…</span>
+    <button type="button" id="downloadBtn" disabled><span id="downloadLabel">Download claim</span></button>
+  </div>
+  <fieldset>
+    <legend>Same on every receipt</legend>
+    <div class="head-row">
+      <label class="field" for="client">Client
+        <input type="text" id="client" list="clientList" placeholder="Client name" autocomplete="off">
+      </label>
+      <datalist id="clientList"></datalist>
+      <label class="field" for="project">Project
+        <input type="text" id="project" list="projectList" placeholder="Project name" autocomplete="off">
+      </label>
+      <datalist id="projectList"></datalist>
+      <label class="field" for="project_code">Project code
+        <input type="text" id="project_code" placeholder="Project code" autocomplete="off" spellcheck="false">
+      </label>
+      <label class="field" for="chargeable">Chargeable?
+        <select id="chargeable"><option value="">Not set</option></select>
+      </label>
+      <label class="field" id="otherWrap" for="chargeable_other_entity" hidden>Which entity
+        <input type="text" id="chargeable_other_entity" placeholder="Entity name" autocomplete="off">
+      </label>
+    </div>
+  </fieldset>
 </header>
+<div class="layout">
 <main>
-  <label class="drop" id="drop">
-    <input type="file" id="files" accept="image/*" multiple>
-    <strong>Drop receipt photos here, or choose files</strong>
-    <span>One photo per receipt</span>
-  </label>
+  <details id="claimPanel">
+    <summary>Sign-off <span id="claimSummary">Business Director and Director not set</span></summary>
+    <div class="head-row">
+      <label class="field" for="validated_by">Validated by
+        <input type="text" id="validated_by" autocomplete="off">
+      </label>
+      <label class="field" for="business_director">Business Director or Leader
+        <input type="text" id="business_director" autocomplete="off">
+      </label>
+      <label class="field" for="director">Director
+        <input type="text" id="director" autocomplete="off">
+      </label>
+    </div>
+  </details>
+  <div class="drop" id="drop">
+    <input type="file" id="files" accept="image/*,.pdf" multiple tabindex="-1">
+    <strong>Add receipts</strong>
+    <span>Drop the month's photos or PDFs here, or choose them all at once. Each one is read in about 8 seconds and joins the table below.</span>
+    <button type="button" id="chooseBtn">Choose files</button>
+  </div>
   <p id="status" role="status" aria-live="polite"></p>
-  <table aria-label="Receipts">
-    <thead>
-      <tr><th>No.</th><th>Receipt</th><th>Vendor</th><th>Date</th><th>Currency</th><th>Amount</th><th>Remarks</th></tr>
-    </thead>
-    <tbody id="rows">
-      <tr id="emptyRow"><td class="empty" colspan="7">Nothing on the claim yet.</td></tr>
-    </tbody>
-  </table>
+  <ol id="queue" aria-label="Files being read" hidden></ol>
+  <div class="empty" id="emptyState">
+    <h2>Nothing on the claim yet</h2>
+    <p>Add every receipt for the claim at once. Each one lands in a table with its date, country, category and amount. Rows that need you sit at the top; the rest take one click to accept.</p>
+  </div>
+  <section id="sheet" hidden>
+    <div class="sheet-head">
+      <h2 tabindex="-1">Receipts</h2>
+      <span id="sheetTotal">TOTAL SGD 0.00</span>
+      <button type="button" id="acceptAllBtn" hidden></button>
+    </div>
+    <p id="sheetMeta"></p>
+    <table aria-label="Receipts">
+      <thead>
+        <tr><th>No.</th><th>Photo</th><th>Date</th><th>Country</th><th>Category</th><th>Currency</th><th>Amount</th><th>In SGD</th><th>Checked</th></tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
 </main>
+<aside aria-label="Rate slip">
+  <h2 id="slipMonth">CLAIM</h2>
+  <p id="slipWho">EMPLOYEE · ID OFFICE</p>
+  <ol id="lines"></ol>
+  <p class="empty" id="linesEmpty">No receipts yet. Each one prints here with its converted amount once it is read.</p>
+  <h3>BI KURS TRANSAKSI · SELL MAX</h3>
+  <dl id="rates"></dl>
+  <p class="empty" id="ratesEmpty">Rates appear here once a receipt needs converting.</p>
+  <p class="slip-note">Highest daily BI Sell rate in the claim month, for every receipt, cross-rated through IDR.</p>
+  <p class="total-line"><span id="totalCur">TOTAL SGD</span> <span id="total">0.00</span></p>
+  <p class="total-line" id="payTotal" hidden><span id="payLabel"></span> <span id="payValue"></span></p>
+  <p id="totalNote"></p>
+</aside>
+</div>
 <script>
-const rows = document.getElementById('rows');
-const statusLine = document.getElementById('status');
-const drop = document.getElementById('drop');
-const picker = document.getElementById('files');
-let count = 0;
+const OFFICE_CURRENCY = { ID: 'IDR', MY: 'MYR', SG: 'SGD' };
+const READERS = 2;
+const MAX_ROWS = 54;
+const CURRENCY_CODE = /^[A-Z]{3}$/;
+const DUPLICATE_TOLERANCE = 0.005 + 1e-9;  // "within 0.005", with room for binary rounding
+const IDR_RATE = Object.freeze({ status: 'ok', rate: 1, days: null });
+const NO_RATE_DETAIL = 'The app did not answer the rate request.';
+const LISTS_FAILED = "Couldn't load the template lists. Is the app server still running?";
+const NO_DETAIL = 'The server could not read this receipt.';
+const QUEUE_LABELS = { waiting: 'waiting', reading: 'reading…', failed: "couldn't read" };
+const WHOLE_UNIT_CURRENCIES = ['IDR', 'JPY', 'KRW', 'VND'];
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const $ = (id) => document.getElementById(id);
 
-function cell(text, className) {
-  const td = document.createElement('td');
-  td.textContent = text == null || text === '' ? '—' : String(text);
-  if (className) td.className = className;
-  return td;
+// ---- Rules: plain functions of their arguments ----
+
+// The amount a user typed, in either separator style. No amount gives null.
+function parseAmount(text) {
+  let typed = String(text == null ? '' : text).replace(/\s/g, '');
+  if (typed.includes(',') && typed.includes('.')) {
+    typed = typed.lastIndexOf(',') > typed.lastIndexOf('.')
+      ? typed.replace(/\./g, '').replace(',', '.')
+      : typed.replace(/,/g, '');
+  } else if (/^-?\d+,\d{1,2}$/.test(typed)) {
+    typed = typed.replace(',', '.');
+  } else {
+    typed = typed.replace(/,/g, '');
+  }
+  if (!/^-?(\d+\.?\d*|\.\d+)$/.test(typed)) return null;
+  const value = Number(typed);
+  return Number.isFinite(value) ? value : null;
 }
 
-function addRow(receipt) {
-  const empty = document.getElementById('emptyRow');
-  if (empty) empty.remove();
-  count += 1;
-  const tr = document.createElement('tr');
-  tr.append(cell(count));
-  const pic = document.createElement('td');
-  if (receipt.image_url) {
-    const img = document.createElement('img');
-    img.src = receipt.image_url;
-    img.alt = 'Receipt ' + count;
-    pic.append(img);
-  } else {
-    pic.textContent = '—';
-  }
-  tr.append(pic);
-  if (receipt.error) {
-    tr.className = 'failed';
-    const td = cell(receipt.name + ': ' + receipt.error);
-    td.colSpan = 5;
-    tr.append(td);
-  } else {
-    const amount = receipt.amount == null ? null
-      : Number(receipt.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    tr.append(cell(receipt.vendor), cell(receipt.date), cell(receipt.currency), cell(amount, 'num'), cell(receipt.remarks));
-  }
-  rows.append(tr);
+function formatNumber(value, digits) {
+  return value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
-async function readOne(file) {
+function formatAmount(value, code) {
+  return formatNumber(value, WHOLE_UNIT_CURRENCIES.includes(code) ? 0 : 2);
+}
+
+function currencyCode(text) {
+  const code = String(text == null ? '' : text).trim().toUpperCase();
+  return code === 'RM' ? 'MYR' : code;
+}
+
+function monthOf(date) {
+  const month = typeof date === 'string' ? date.slice(0, 7) : '';
+  return /^\d{4}-\d{2}$/.test(month) ? month : '';
+}
+
+// The rule of convert.claim_month: the most common receipt month, a tie to the later one.
+function claimMonth(dates) {
+  const counts = new Map();
+  for (const month of dates.map(monthOf)) {
+    if (month) counts.set(month, (counts.get(month) || 0) + 1);
+  }
+  let best = '';
+  for (const [month, count] of counts) {
+    if (!best || count > counts.get(best) || (count === counts.get(best) && month > best)) best = month;
+  }
+  return best;
+}
+
+function monthName(month) {
+  return MONTH_NAMES[Number(month.slice(5)) - 1] || month.slice(5);
+}
+
+function monthLabel(month) {
+  return monthName(month) + ' ' + month.slice(0, 4);
+}
+
+// "Sep and Oct 2026"; every month carries its year when the dates cover more than one year.
+function monthSpan(dates) {
+  const months = [...new Set(dates.map(monthOf).filter(Boolean))].sort();
+  if (!months.length) return '';
+  const oneYear = months.every((month) => month.slice(0, 4) === months[0].slice(0, 4));
+  const names = months.map(oneYear ? monthName : monthLabel);
+  const last = names.pop();
+  const listed = names.length ? names.join(', ') + ' and ' + last : last;
+  return oneYear ? listed + ' ' + months[0].slice(0, 4) : listed;
+}
+
+function signOffText(business, director) {
+  const missing = [];
+  if (!business.trim()) missing.push('Business Director');
+  if (!director.trim()) missing.push('Director');
+  return missing.length ? missing.join(' and ') + ' not set' : 'approvers set';
+}
+
+function counted(count, noun) {
+  return count + ' ' + noun + (count === 1 ? '' : 's');
+}
+
+function twoDigits(number) {
+  return String(number).padStart(2, '0');
+}
+
+// ---- State ----
+
+// lists: null until the four template lists have loaded. rows: the receipts in claim order.
+// queue: the files waiting, being read or failed. batchRead: receipts read since the queue was last empty.
+// liveStatus: true while the status line follows the queue; a message from an action turns it off.
+// rates: one entry per 'CODE:YYYY-MM', {status: 'loading'|'ok'|'error', rate, days, detail, retry}.
+// removed: the last removed row and its position, for Undo.
+const state = { lists: null, rows: [], queue: [], batchRead: 0, liveStatus: false, rates: new Map(), removed: null };
+let nextRowId = 1;
+let listsLoaded;
+const listsReady = new Promise((resolve) => { listsLoaded = resolve; });
+
+function el(tag, attributes, ...children) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes || {})) {
+    if (name === 'class') node.className = value;
+    else if (name === 'text') node.textContent = value;
+    else node.setAttribute(name, value);
+  }
+  node.append(...children);
+  return node;
+}
+
+// ---- Status line ----
+
+let shownStatus = '';
+
+function writeStatus(text, kind, extra) {
+  const key = text + '|' + (kind || '') + '|' + (extra ? extra.tagName : '');
+  if (key === shownStatus) return;
+  shownStatus = key;
+  const line = $('status');
+  line.className = kind || '';
+  line.textContent = text;
+  if (extra) line.append(' ', extra);
+}
+
+// A message from an action. It stays until the next queue event.
+function setStatus(text, kind, extra) {
+  state.liveStatus = false;
+  shownStatus = '';
+  writeStatus(text, kind, extra);
+}
+
+function queueStatus() {
+  const busy = state.queue.filter((entry) => entry.status !== 'failed').length;
+  const failed = state.queue.filter((entry) => entry.status === 'failed');
+  if (busy) {
+    return { text: 'Reading ' + counted(busy, 'receipt') + '… about 8 seconds each, ' + READERS
+      + ' at a time. Each one joins the table once read.', extra: el('progress') };
+  }
+  if (failed.length) {
+    return { text: counted(failed.length, 'receipt') + " couldn't be read: " + failed[0].detail, kind: 'bad' };
+  }
+  if (!state.batchRead) return { text: '' };
+  const look = state.rows.filter((row) => row.group === 'look').length;
+  const ready = acceptAllCount();
+  return { text: 'All ' + counted(state.batchRead, 'receipt') + ' read.'
+    + (look ? ' ' + look + (look === 1 ? ' needs' : ' need') + ' a look at the top of the table.' : '')
+    + (ready ? ' Check ' + (look ? 'the rest' : 'them') + ' against their photos, then accept ' + ready
+      + ' unflagged.' : '') };
+}
+
+// ---- Header ----
+
+async function getJson(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(url + ' answered ' + response.status);
+  return response.json();
+}
+
+function addOptions(parent, values) {
+  for (const value of values) parent.append(el('option', { value, text: value }));
+}
+
+// "Which entity" shows only for the second served value, the "other entity" one.
+function showOtherEntity() {
+  $('otherWrap').hidden = !state.lists || $('chargeable').value !== state.lists.chargeable[1];
+}
+
+function showSignOff() {
+  $('claimSummary').textContent = signOffText($('business_director').value, $('director').value);
+}
+
+function officeCurrency() {
+  const map = state.lists ? state.lists.office_currency : OFFICE_CURRENCY;
+  return map[$('office').value] || OFFICE_CURRENCY[$('office').value];
+}
+
+async function loadLists() {
+  try {
+    const [categories, chargeable, countries, template] = await Promise.all(
+      ['/api/categories', '/api/chargeable-options', '/api/countries', '/api/lists'].map(getJson));
+    state.lists = { ...template, categories, chargeable, countries };
+  } catch (err) {
+    setStatus(LISTS_FAILED, 'bad');
+    document.documentElement.dataset.lists = 'failed';
+    return;
+  }
+  $('payout_currency').value = officeCurrency();
+  addOptions($('clientList'), state.lists.clients);
+  addOptions($('projectList'), state.lists.projects);
+  addOptions($('chargeable'), state.lists.chargeable);
+  showOtherEntity();
+  if (!$('validated_by').value) $('validated_by').value = state.lists.validated_by || '';
+  document.documentElement.dataset.lists = 'ready';
+  listsLoaded();
+}
+
+// ---- Reading queue ----
+
+async function sha256Hex(file) {
+  try {
+    const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+    return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  } catch (err) {
+    return null;  // no Web Crypto on this origin: the same-file check is skipped
+  }
+}
+
+// One POST /api/extract. Gives {data} on a 200 and {detail} on any failure.
+async function requestExtraction(file) {
   const body = new FormData();
   body.append('file', file);
   try {
     const response = await fetch('/api/extract', { method: 'POST', body });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) return { name: file.name, error: data.detail || ('Error ' + response.status) };
-    return data;
+    if (response.ok) return { data };
+    return { detail: typeof data.detail === 'string' && data.detail ? data.detail : NO_DETAIL };
   } catch (err) {
-    return { name: file.name, error: 'The app did not answer.' };
+    return { detail: NO_DETAIL };
   }
 }
 
-async function readAll(fileList) {
-  const files = Array.from(fileList);
-  for (let i = 0; i < files.length; i += 1) {
-    statusLine.textContent = 'Reading ' + (i + 1) + ' of ' + files.length + ': ' + files[i].name;
-    addRow(await readOne(files[i]));
+async function readEntry(entry) {
+  entry.status = 'reading';
+  const [sha, answer] = await Promise.all([sha256Hex(entry.file), requestExtraction(entry.file)]);
+  entry.sha = sha;
+  if (answer.data) {
+    await listsReady;
+    state.queue.splice(state.queue.indexOf(entry), 1);
+    joinTable(entry, answer.data);
+    state.batchRead += 1;
+  } else {
+    entry.status = 'failed';
+    entry.detail = answer.detail;
   }
-  statusLine.textContent = files.length ? 'Read ' + files.length + ' file' + (files.length === 1 ? '' : 's') + '.' : '';
-  picker.value = '';
+  state.liveStatus = true;
+  pump();
+  render();
 }
 
-picker.addEventListener('change', () => readAll(picker.files));
-['dragenter', 'dragover'].forEach((name) => drop.addEventListener(name, (event) => {
+function pump() {
+  let reading = state.queue.filter((entry) => entry.status === 'reading').length;
+  for (const entry of state.queue) {
+    if (reading >= READERS) break;
+    if (entry.status !== 'waiting') continue;
+    reading += 1;
+    readEntry(entry);
+  }
+}
+
+// Receipts in the table plus files in the queue never exceed MAX_ROWS; the rest are left out.
+function enqueue(files) {
+  if (!files.length) return;
+  const room = Math.max(0, MAX_ROWS - state.rows.length - state.queue.length);
+  const leftOut = files.length - Math.min(files.length, room);
+  if (!state.queue.length) state.batchRead = 0;
+  for (const file of files.slice(0, room)) {
+    state.queue.push({ file, name: file.name, sha: null, status: 'waiting', detail: '' });
+  }
+  state.liveStatus = true;
+  pump();
+  render();
+  if (leftOut) capacityStatus(leftOut);
+}
+
+function retryEntry(entry) {
+  entry.status = 'waiting';
+  entry.detail = '';
+  state.liveStatus = true;
+  pump();
+  render();
+  $('chooseBtn').focus();
+}
+
+function dropEntry(entry) {
+  state.queue.splice(state.queue.indexOf(entry), 1);
+  state.liveStatus = true;
+  render();
+  $('chooseBtn').focus();
+}
+
+let shownQueue = '';
+
+function renderQueue() {
+  const list = $('queue');
+  list.hidden = !state.queue.length;
+  const key = state.queue.map((entry) => entry.name + ':' + entry.status).join('|');
+  if (key === shownQueue) return;
+  shownQueue = key;
+  list.replaceChildren(...state.queue.map((entry) => {
+    const item = el('li', { 'data-state': entry.status },
+      el('span', { class: 'queue-name', text: entry.name }),
+      el('span', { class: 'queue-label', text: QUEUE_LABELS[entry.status] }));
+    if (entry.status === 'failed') {
+      item.title = entry.detail;
+      const retry = el('button', { type: 'button', 'aria-label': 'Retry ' + entry.name, text: 'Retry' });
+      const remove = el('button', { type: 'button', 'aria-label': 'Remove ' + entry.name, text: 'Remove' });
+      retry.addEventListener('click', () => retryEntry(entry));
+      remove.addEventListener('click', () => dropEntry(entry));
+      item.append(retry, ' ', remove);
+    }
+    return item;
+  }));
+}
+
+// ---- Rows ----
+
+function receiptName(row) {
+  return row.vendor || row.description || row.fileName;
+}
+
+// The flags of a row, in rule order. A 'block' flag stops the row from being accepted; a 'look'
+// flag asks for a decision. `field` names the control the flag marks; `rate` marks rule 6.
+function flagsOf(row) {
+  const flags = [];
+  const block = (text, field, rate) => flags.push({ kind: 'block', text, field, rate: Boolean(rate) });
+  if (!monthOf(row.date)) block('Date missing', 'date');
+  if (!row.category) block('Pick a category', 'category');
+  if (!CURRENCY_CODE.test(row.currency)) block('Currency missing', 'currency');
+  if (!(row.amount > 0)) block('Amount missing', 'amount');
+  if (!row.description.trim()) block('Description missing: open the photo', 'description');
+  const converted = conversion(row);
+  if (converted.state === 'error') block('No Bank Indonesia rate for ' + converted.code, 'currency', true);
+  if (!row.country) flags.push({ kind: 'look', text: 'Country not set', field: null, rate: false });
+  const duplicate = duplicateOf(row);
+  if (duplicate) {
+    const no = state.rows.indexOf(duplicate.of) + 1;
+    flags.push({ kind: 'look', field: null, rate: false, dupOf: duplicate.of, sameFile: duplicate.sameFile,
+      text: (duplicate.sameFile ? 'Same photo as No. ' : 'Same date and amount as No. ') + no });
+  }
+  return flags;
+}
+
+// The earlier row this one may repeat: first the same file, then the same date, currency and amount.
+// A row the user confirmed as separate is never compared again.
+function duplicateOf(row) {
+  const index = state.rows.indexOf(row);
+  if (row.separate || index < 1) return null;
+  const earlier = state.rows.slice(0, index);
+  const sameFile = row.sha ? earlier.find((other) => other.sha === row.sha) : null;
+  if (sameFile) return { of: sameFile, sameFile: true };
+  if (!row.date || row.amount == null) return null;
+  const near = earlier.find((other) => other.date === row.date && other.currency === row.currency
+    && other.amount != null && Math.abs(other.amount - row.amount) <= DUPLICATE_TOLERANCE);
+  return near ? { of: near, sameFile: false } : null;
+}
+
+function keepBoth(row) {
+  row.separate = true;
+  setStatus('Kept No. ' + (state.rows.indexOf(row) + 1) + ' as a separate receipt.');
+  render();
+  row.el.description.focus();
+}
+
+function onlyRateFlags(flags) {
+  return flags.filter((flag) => flag.kind === 'block').every((flag) => flag.rate);
+}
+
+// Moves a row between the groups. A row that holds the keyboard focus is left where it is.
+function regroup(row, seen) {
+  if (row.group === 'ok') {
+    if (seen.blocked) {
+      row.group = 'look';
+      row.rateOnly = !row.touched && onlyRateFlags(seen.flags);
+    } else if (seen.flags.length && !row.checked && !row.touched) {
+      row.group = 'look';
+      row.rateOnly = false;
+    }
+  } else if (row.rateOnly && !row.touched && !seen.flags.length && seen.converted.state !== 'pending') {
+    // It moved up only for a rate that has now arrived: back down by itself.
+    row.group = 'ok';
+    row.rateOnly = false;
+  }
+}
+
+function rowHolding(node) {
+  return state.rows.find((row) => row.el.tr.contains(node) || (row.el.detail && row.el.detail.contains(node)));
+}
+
+// Where focus goes in a row under "Needs a look": its Accept button, else its first invalid field, else its photo.
+function focusLookRow(row) {
+  const parts = row.el;
+  if (!parts.accept.disabled) {
+    parts.accept.focus();
+    return;
+  }
+  const invalid = [parts.date, parts.category, parts.currency, parts.amount]
+    .find((control) => control.getAttribute('aria-invalid') === 'true');
+  (invalid || parts.photo).focus();
+}
+
+function acceptRow(row) {
+  const index = state.rows.indexOf(row);
+  if (duplicateOf(row)) row.separate = true;
+  row.checked = true;
+  row.group = 'ok';
+  row.rateOnly = false;
+  setStatus('No. ' + (index + 1) + ' accepted.');
+  render();
+  const look = state.rows.filter((other) => other.group === 'look');
+  const next = look.find((other) => state.rows.indexOf(other) > index) || look[0];
+  if (next) focusLookRow(next);
+  else ($('acceptAllBtn').hidden ? $('sheet').querySelector('h2') : $('acceptAllBtn')).focus();
+}
+
+function currentClaimMonth() {
+  return claimMonth(state.rows.map((row) => row.date));
+}
+
+async function requestRate(code, month, entry) {
+  const [year, monthNumber] = month.split('-').map(Number);
+  let outcome;
+  try {
+    const response = await fetch('/api/rates?currency=' + encodeURIComponent(code) + '&year=' + year
+      + '&month=' + monthNumber);
+    const data = await response.json().catch(() => ({}));
+    if (response.ok && data.sell_rate_idr > 0) {
+      outcome = { status: 'ok', rate: data.sell_rate_idr, days: data.days };
+    } else {
+      outcome = { status: 'error', detail: typeof data.detail === 'string' && data.detail ? data.detail : NO_RATE_DETAIL,
+        retry: response.status !== 422 };
+    }
+  } catch (err) {
+    outcome = { status: 'error', detail: NO_RATE_DETAIL, retry: true };
+  }
+  if (state.rates.get(code + ':' + month) !== entry) return;  // dropped in the meantime by "Try again"
+  Object.assign(entry, outcome);
+  render();
+}
+
+// The rate entry of a currency and month, in IDR per unit. The first call for a key starts its
+// one request; IDR needs none.
+function rateFor(code, month) {
+  if (code === 'IDR') return IDR_RATE;
+  const key = code + ':' + month;
+  let entry = state.rates.get(key);
+  if (!entry) {
+    entry = { status: 'loading' };
+    state.rates.set(key, entry);
+    requestRate(code, month, entry);
+  }
+  return entry;
+}
+
+// The row's amount in SGD at the claim month's rates, unrounded.
+function conversion(row) {
+  const month = currentClaimMonth();
+  const code = row.currency;
+  if (!month || !CURRENCY_CODE.test(code) || row.amount == null) return { state: 'incomplete' };
+  if (code === 'SGD') return { state: 'ok', value: row.amount };
+  const own = rateFor(code, month);
+  const target = rateFor('SGD', month);
+  if (own.status === 'error') return { state: 'error', code };
+  if (target.status === 'error') return { state: 'error', code: 'SGD' };
+  if (own.status === 'loading' || target.status === 'loading') return { state: 'pending' };
+  return { state: 'ok', value: row.amount * own.rate / target.rate };
+}
+
+function conversionText(converted) {
+  if (converted.state === 'ok') return formatNumber(converted.value, 2);
+  return { incomplete: '–', pending: 'rate…', error: 'no rate' }[converted.state];
+}
+
+function sheetMetaText() {
+  const dates = state.rows.map((row) => row.date);
+  const span = monthSpan(dates);
+  const month = claimMonth(dates);
+  return counted(state.rows.length, 'receipt') + (span ? ' dated ' + span : '') + '.'
+    + (month ? ' Claim month ' + monthLabel(month) + ", from most of the receipts: the form's Month and the "
+      + 'Bank Indonesia rates for every amount.' : '');
+}
+
+// What render() and the actions need to know about a row: its conversion and its flags.
+function review(row) {
+  const flags = flagsOf(row);
+  return {
+    converted: conversion(row),
+    flags,
+    blocked: flags.some((flag) => flag.kind === 'block'),
+    duplicate: flags.find((flag) => flag.dupOf) || null,
+  };
+}
+
+// The checkbox shows unticked while a blocking or duplicate flag is present.
+function showsChecked(row, seen) {
+  return row.checked && !seen.blocked && !seen.duplicate;
+}
+
+function isDone(row) {
+  const seen = review(row);
+  return showsChecked(row, seen) && seen.converted.state === 'ok';
+}
+
+function canAcceptAll(row) {
+  const seen = review(row);
+  return row.group === 'ok' && !row.checked && !seen.flags.length && seen.converted.state === 'ok';
+}
+
+function acceptAllCount() {
+  return state.rows.filter(canAcceptAll).length;
+}
+
+function acceptAll() {
+  const rows = state.rows.filter(canAcceptAll);
+  for (const row of rows) row.checked = true;
+  const unchecked = state.rows.filter((row) => !row.checked).length;
+  setStatus('Accepted ' + counted(rows.length, 'receipt') + '.' + (unchecked
+    ? ' ' + unchecked + ' still ' + (unchecked === 1 ? 'needs' : 'need') + ' a look at the top of the table.'
+    : ' Every receipt is checked; download when ready.'));
+  render();
+  const download = $('downloadBtn');
+  (unchecked || download.disabled ? $('sheet').querySelector('h2') : download).focus();
+}
+
+function capacityStatus(leftOut) {
+  setStatus('The claim template holds ' + MAX_ROWS + ' receipts; ' + counted(leftOut, 'file') + ' left out.', 'bad');
+}
+
+// One removal can be undone: state.removed holds the last removed row and its position.
+function removeRow(row) {
+  const index = state.rows.indexOf(row);
+  const name = receiptName(row);
+  state.rows.splice(index, 1);
+  state.removed = { row, index };
+  const undo = el('button', { type: 'button', text: 'Undo' });
+  undo.addEventListener('click', undoRemove);
+  setStatus('Removed No. ' + (index + 1) + ', ' + name + '.'
+    + (index < state.rows.length ? ' Later receipts moved up.' : ''), '', undo);
+  render();
+  const neighbour = state.rows[index] || state.rows[index - 1];
+  (neighbour ? neighbour.el.remove : $('files')).focus();
+}
+
+function undoRemove() {
+  if (!state.removed) return;
+  if (state.rows.length + state.queue.length >= MAX_ROWS) {
+    capacityStatus(1);
+    return;
+  }
+  const { row, index } = state.removed;
+  state.removed = null;
+  const at = Math.min(index, state.rows.length);
+  state.rows.splice(at, 0, row);
+  setStatus('Restored No. ' + (at + 1) + ', ' + receiptName(row) + '.');
+  render();
+  row.el.remove.focus();
+}
+
+function groupHead(group) {
+  const title = el('span', { class: 'group-title' });
+  const hint = el('span', { class: 'group-hint' });
+  const tr = el('tr', { class: 'group-head', 'data-group': group },
+    el('th', { scope: 'rowgroup', colspan: '9' }, title, hint));
+  return { tr, title, hint };
+}
+
+const groupHeads = { look: groupHead('look'), ok: groupHead('ok') };
+
+function thumbnail(row) {
+  if (row.pdfDoc) return el('span', { class: 'doc-icon', 'aria-hidden': 'true', text: 'PDF' });
+  return el('img', { src: row.picture, alt: '' });
+}
+
+function text(value) {
+  return typeof value === 'string' ? value : '';
+}
+
+function joinTable(entry, data) {
+  const fromPdf = data.rendered_from_pdf === true;
+  const amount = data.amount == null ? null : Number(data.amount);
+  const row = {
+    id: nextRowId++,
+    fileName: entry.name,
+    sha: entry.sha,
+    picture: fromPdf ? data.image_url : URL.createObjectURL(entry.file),
+    pdfDoc: !fromPdf && /\.pdf$/i.test(entry.name),
+    date: text(data.date),
+    description: text(data.description) || text(data.vendor),
+    country: text(data.country_of_booking),
+    currency: currencyCode(data.currency),
+    amount: Number.isFinite(amount) ? amount : null,
+    category: text(data.category),
+    remarks: text(data.remarks),
+    vendor: text(data.vendor),
+    checked: false,
+    touched: false,
+    separate: false,
+    group: null,
+    open: false,
+  };
+  buildRow(row);
+  state.rows.push(row);
+  const flags = flagsOf(row);
+  row.group = flags.length ? 'look' : 'ok';
+  row.rateOnly = flags.length > 0 && flags.every((flag) => flag.rate);
+}
+
+function edited(row) {
+  row.touched = true;
+  render();
+}
+
+// Builds the row's elements once. render() updates them in place and never replaces a control.
+function buildRow(row) {
+  const lists = state.lists;
+  const date = el('input', { type: 'date' });
+  date.value = row.date;
+  const country = el('select', {}, el('option', { value: '', text: 'Not set' }));
+  addOptions(country, lists.countries);
+  country.value = row.country;
+  row.country = country.value;
+  const category = el('select', {}, el('option', { value: '', text: 'Pick a category' }));
+  addOptions(category, lists.categories);
+  category.value = row.category;
+  row.category = category.value;
+  const currency = el('input', { type: 'text', maxlength: '3', size: '4', autocomplete: 'off', spellcheck: 'false' });
+  currency.value = row.currency;
+  const amount = el('input', { type: 'text', inputmode: 'decimal', size: '10', autocomplete: 'off' });
+  if (row.amount != null) amount.value = row.amount > 0 ? formatAmount(row.amount, row.currency) : String(row.amount);
+  const photo = el('button', { type: 'button', class: 'photo', 'aria-expanded': 'false' }, thumbnail(row));
+  const no = el('td', { class: 'no' });
+  const sgd = el('td', { class: 'sgd num' });
+  const tick = el('input', { type: 'checkbox' });
+  const remove = el('button', { type: 'button', class: 'remove', text: 'Remove' });
+  const accept = el('button', { type: 'button', class: 'accept', hidden: '' });
+  const flags = el('div', { class: 'flags' });
+  const check = el('td', { class: 'check' }, tick, accept, ' ', remove);
+  const tr = el('tr', { class: 'receipt' }, no, el('td', {}, photo), el('td', {}, date), el('td', {}, country),
+    el('td', {}, category, flags), el('td', {}, currency), el('td', {}, amount), sgd, check);
+
+  date.addEventListener('input', () => { row.date = date.value; edited(row); });
+  country.addEventListener('change', () => { row.country = country.value; edited(row); });
+  category.addEventListener('change', () => {
+    // A description that is empty or still the old category's default follows the new category.
+    const defaults = state.lists.descriptions || {};
+    const next = defaults[category.value];
+    if (next && (!row.description.trim() || row.description === defaults[row.category])) {
+      row.description = next;
+      if (row.el.description) row.el.description.value = next;
+    }
+    row.category = category.value;
+    edited(row);
+  });
+  currency.addEventListener('input', () => {
+    const caret = currency.selectionStart;
+    currency.value = currency.value.toUpperCase();
+    currency.setSelectionRange(caret, caret);
+    row.currency = currencyCode(currency.value);
+    edited(row);
+  });
+  currency.addEventListener('blur', () => { currency.value = row.currency; });
+  amount.addEventListener('input', () => { row.amount = parseAmount(amount.value); edited(row); });
+  amount.addEventListener('blur', () => {
+    if (row.amount > 0) amount.value = formatAmount(row.amount, row.currency);
+  });
+  photo.addEventListener('click', () => {
+    row.open = !row.open;
+    render();
+  });
+  tick.addEventListener('change', () => {
+    row.checked = tick.checked;
+    if (row.checked && duplicateOf(row)) row.separate = true;
+    edited(row);
+  });
+
+  remove.addEventListener('click', () => removeRow(row));
+  accept.addEventListener('click', () => acceptRow(row));
+
+  row.el = { tr, no, photo, date, country, category, currency, amount, sgd, check, tick, remove, accept, flags };
+}
+
+function labelled(label, control) {
+  return el('label', { class: 'field' }, label, control);
+}
+
+// The row under a receipt: its picture, description, remarks and file name. Built on first opening.
+function buildDetail(row) {
+  const preview = row.pdfDoc
+    ? el('object', { type: 'application/pdf', data: row.picture })
+    : el('img', { src: row.picture });
+  const link = el('a', { href: row.picture, target: '_blank', rel: 'noopener', text: 'Open full size' });
+  const description = el('input', { type: 'text', autocomplete: 'off' });
+  description.value = row.description;
+  const remarks = el('textarea', { rows: '3' });
+  remarks.value = row.remarks;
+  const close = el('button', { type: 'button', text: 'Close' });
+  const dupTitle = el('strong', { class: 'dup-title' });
+  const dupText = el('p');
+  const dupThumb = el('span', { class: 'dup-thumb' });
+  const dupLine = el('span');
+  const dupRemove = el('button', { type: 'button', text: 'Duplicate, remove this one' });
+  const dupKeep = el('button', { type: 'button', text: 'Not a duplicate, keep both' });
+  const dup = el('div', { class: 'dup', hidden: '' }, dupTitle, dupText,
+    el('div', { class: 'dup-other' }, dupThumb, dupLine), dupRemove, ' ', dupKeep);
+  dupRemove.addEventListener('click', () => removeRow(row));
+  dupKeep.addEventListener('click', () => keepBoth(row));
+  Object.assign(row.el, { dup, dupTitle, dupText, dupThumb, dupLine });
+  const detail = el('tr', { class: 'detail' }, el('td', { colspan: '9' }, el('div', { class: 'detail-body' },
+    el('div', { class: 'detail-photo' }, preview, link),
+    el('div', { class: 'detail-fields' }, dup, labelled('Claim description', description), labelled('Remarks', remarks),
+      el('p', { class: 'file-name', text: 'File: ' + row.fileName }), close))));
+
+  description.addEventListener('input', () => { row.description = description.value; edited(row); });
+  remarks.addEventListener('input', () => { row.remarks = remarks.value; edited(row); });
+  close.addEventListener('click', () => {
+    row.open = false;
+    row.el.photo.focus();
+    render();
+  });
+
+  Object.assign(row.el, { detail, preview, description, remarks });
+}
+
+// Puts the nodes in order. The node that holds the keyboard focus is never taken out of the
+// document, because that would drop the focus; the others are placed around it.
+function placeNodes(parent, wanted) {
+  const current = [...parent.children];
+  if (current.length === wanted.length && current.every((node, index) => node === wanted[index])) return;
+  const anchor = wanted.find((node) => node.contains(document.activeElement));
+  if (!anchor) {
+    parent.replaceChildren(...wanted);
+    return;
+  }
+  for (const node of current) {
+    if (node !== anchor) node.remove();
+  }
+  const at = wanted.indexOf(anchor);
+  anchor.before(...wanted.slice(0, at));
+  anchor.after(...wanted.slice(at + 1));
+}
+
+// The box in the detail row that shows the earlier receipt a possible duplicate repeats.
+function renderDuplicateBox(row, duplicate) {
+  const parts = row.el;
+  parts.dup.hidden = !duplicate;
+  if (!duplicate) return;
+  const other = duplicate.dupOf;
+  const no = state.rows.indexOf(other) + 1;
+  parts.dupTitle.textContent = (duplicate.sameFile ? 'Same photo as No. ' : 'Looks like No. ') + no;
+  parts.dupText.textContent = duplicate.sameFile
+    ? 'This exact file is already on the claim. Remove it unless you meant to claim it twice.'
+    : 'Same date, currency and amount as a receipt already on the claim. Compare the photos and decide.';
+  parts.dupLine.textContent = ['No. ' + no, receiptName(other), other.date || 'no date',
+    (other.currency || '???') + ' ' + (other.amount == null ? '–' : formatAmount(other.amount, other.currency))]
+    .join(' · ');
+  if (parts.dupThumbOf !== other) {
+    parts.dupThumbOf = other;
+    parts.dupThumb.replaceChildren(thumbnail(other));
+  }
+}
+
+// ---- Rate slip: print only, re-rendered on every change of a row, the header or a rate ----
+
+function buildSlipLine(row) {
+  const parts = row.el;
+  parts.lineNo = el('span', { class: 'line-no' });
+  parts.lineDesc = el('span', { class: 'line-desc' });
+  parts.lineSub = el('span', { class: 'line-sub' });
+  parts.lineValue = el('span', { class: 'line-value' });
+  parts.lineOrig = el('span', { class: 'line-orig' });
+  parts.lineError = el('span', { class: 'line-error', hidden: '' });
+  parts.line = el('li', {}, parts.lineNo, thumbnail(row),
+    el('div', { class: 'line-text' }, parts.lineDesc, parts.lineSub, parts.lineError),
+    el('div', { class: 'line-money' }, parts.lineValue, parts.lineOrig));
+}
+
+function slipDate(date) {
+  return /^\d{4}-\d{2}-\d{2}/.test(date) ? date.slice(8, 10) + '.' + date.slice(5, 7) : 'no date';
+}
+
+// The currencies the rates block lists for the claim month: SGD first, then by code. A receipt in
+// SGD on a claim reimbursed in SGD needs no rate and adds nothing.
+function rateCodes(month) {
+  const codes = new Set();
+  if (!month) return [];
+  const payout = $('payout_currency').value;
+  for (const row of state.rows) {
+    if (!CURRENCY_CODE.test(row.currency)) continue;
+    if (row.currency === 'SGD' && payout === 'SGD') continue;
+    codes.add('SGD').add(row.currency).add(payout);
+  }
+  return [...codes].sort((a, b) => (a === 'SGD' ? -1 : b === 'SGD' ? 1 : a.localeCompare(b)));
+}
+
+function retryRate(code, month) {
+  state.rates.delete(code + ':' + month);
+  rateFor(code, month);
+  render();
+}
+
+// One row of the rates block as {main, small, retry}. `small` is one blank where the text needs the SGD rate.
+function rateRowText(code, entry, target) {
+  const perSgd = (rate) => formatNumber(rate / target.rate, 4) + ' SGD';
+  if (code === 'IDR') {
+    return { main: 'base currency', small: target.status === 'ok' ? '10,000 IDR = ' + perSgd(10000) : ' ' };
+  }
+  if (entry.status === 'loading') {
+    return { main: 'reading Bank Indonesia…', small: 'first lookup of a month: about 10 s' };
+  }
+  if (entry.status === 'error') return { main: entry.detail, small: '', retry: entry.retry };
+  const main = formatNumber(entry.rate, 2) + ' IDR';
+  const days = 'max of ' + entry.days + ' days';
+  if (code === 'SGD') return { main, small: 'per 1 SGD · ' + days };
+  return { main, small: days + (target.status === 'ok' ? ' · 1 ' + code + ' = ' + perSgd(entry.rate) : '') };
+}
+
+let shownRates = '';
+
+function renderRates(month) {
+  const codes = rateCodes(month);
+  const target = codes.length ? rateFor('SGD', month) : null;
+  const rows = codes.map((code) => ({ code, ...rateRowText(code, rateFor(code, month), target) }));
+  $('ratesEmpty').hidden = rows.length > 0;
+  const key = month + JSON.stringify(rows);
+  if (key === shownRates) return;
+  shownRates = key;
+  $('rates').replaceChildren(...rows.flatMap((row) => {
+    const small = el('span', { class: 'rate-small', text: row.small });
+    if (row.retry) {
+      const again = el('button', { type: 'button', text: 'Try again' });
+      again.addEventListener('click', () => retryRate(row.code, month));
+      small.append(again);
+    }
+    return [el('dt', { text: row.code + ' ' + monthLabel(month) }),
+      el('dd', {}, el('span', { class: 'rate-main', text: row.main }), small)];
+  }));
+}
+
+// The note under the totals; the first situation that holds wins.
+function totalNote(states) {
+  const count = (state) => states.filter((other) => other === state).length;
+  const error = count('error');
+  const incomplete = count('incomplete');
+  const pending = count('pending');
+  if (error) return { text: 'Excludes ' + counted(error, 'receipt') + ' without a Bank Indonesia rate.', kind: 'bad' };
+  if (incomplete) {
+    return { text: 'Excludes ' + counted(incomplete, 'receipt') + ' missing a date, currency or amount.', kind: 'bad' };
+  }
+  if (pending) return { text: 'Waiting for ' + counted(pending, 'conversion') + '.' };
+  if (!states.length) return { text: '' };
+  const open = state.rows.filter((row) => !isDone(row)).length;
+  return { text: counted(states.length, 'receipt') + ' · '
+    + (open ? open + ' still to check' : 'all checked · ready to download') };
+}
+
+// The total in the "Reimburse in" currency: total * rate(SGD) / rate(payout), with rate(IDR) = 1.
+function payoutText(total, payout, month) {
+  const target = rateFor('SGD', month);
+  const own = rateFor(payout, month);
+  if (target.status === 'error' || own.status === 'error') return 'no rate';
+  if (target.status === 'loading' || own.status === 'loading') return 'rate…';
+  return formatAmount(total * target.rate / own.rate, payout);
+}
+
+function renderTotals(month) {
+  const conversions = state.rows.map(conversion);
+  // Unrounded values are summed, so the figure equals the Total cell of the claim file.
+  const total = conversions.reduce((sum, converted) => sum + (converted.state === 'ok' ? converted.value : 0), 0);
+  $('total').textContent = formatNumber(total, 2);
+  $('sheetTotal').textContent = 'TOTAL SGD ' + formatNumber(total, 2);
+  const payout = $('payout_currency').value;
+  $('payTotal').hidden = payout === 'SGD' || !state.rows.length || !month;
+  if (!$('payTotal').hidden) {
+    $('payLabel').textContent = 'REIMBURSED IN ' + payout;
+    $('payValue').textContent = payoutText(total, payout, month);
+  }
+  const note = totalNote(conversions.map((converted) => converted.state));
+  $('totalNote').textContent = note.text;
+  $('totalNote').className = note.kind || '';
+}
+
+function renderSlip() {
+  const month = currentClaimMonth();
+  renderRates(month);
+  renderTotals(month);
+  $('slipMonth').textContent = month ? 'CLAIM · ' + monthLabel(month).toUpperCase() : 'CLAIM';
+  $('slipWho').textContent = ($('employee_name').value.trim().toUpperCase() || 'EMPLOYEE') + ' · '
+    + $('office').value + ' OFFICE';
+  state.rows.forEach((row, index) => {
+    const parts = row.el;
+    if (!parts.line) buildSlipLine(row);
+    const converted = conversion(row);
+    parts.line.dataset.state = converted.state;
+    parts.lineNo.textContent = twoDigits(index + 1);
+    parts.lineDesc.textContent = receiptName(row);
+    parts.lineSub.textContent = slipDate(row.date) + ' · ' + (row.category || 'no category');
+    parts.lineValue.textContent = conversionText(converted);
+    parts.lineOrig.textContent = (CURRENCY_CODE.test(row.currency) ? row.currency : '???') + ' '
+      + (row.amount == null ? '–' : formatAmount(row.amount, row.currency));
+    parts.lineError.hidden = converted.state !== 'error';
+    parts.lineError.textContent = 'No Bank Indonesia rate. Remove it or convert by hand.';
+  });
+  placeNodes($('lines'), state.rows.map((row) => row.el.line));
+  $('linesEmpty').hidden = state.rows.length > 0;
+}
+
+// The row focus is leaving right now; render() treats it as no longer focused.
+let leavingRow = null;
+
+function renderRows() {
+  const holder = rowHolding(document.activeElement);
+  const focused = holder === leavingRow ? null : holder;
+  state.rows.forEach((row, index) => {
+    const no = index + 1;
+    const name = receiptName(row);
+    const parts = row.el;
+    parts.tr.dataset.no = no;
+    parts.no.textContent = twoDigits(no);
+    parts.photo.setAttribute('aria-label', 'Photo and remarks, No. ' + no + ', ' + name);
+    parts.date.setAttribute('aria-label', 'Date, No. ' + no);
+    parts.country.setAttribute('aria-label', 'Country of booking, No. ' + no);
+    parts.category.setAttribute('aria-label', 'Category, No. ' + no);
+    parts.currency.setAttribute('aria-label', 'Currency, No. ' + no);
+    parts.amount.setAttribute('aria-label', 'Amount, No. ' + no);
+    const seen = review(row);
+    if (row !== focused) regroup(row, seen);
+    parts.tr.dataset.group = row.group;
+    parts.sgd.textContent = conversionText(seen.converted);
+    parts.flags.textContent = seen.flags.map((flag) => flag.text).join(' · ');
+    if (seen.flags.length) parts.flags.dataset.kind = seen.blocked ? 'block' : 'look';
+    else delete parts.flags.dataset.kind;
+    for (const field of ['date', 'category', 'currency', 'amount', 'description']) {
+      if (!parts[field]) continue;
+      if (seen.flags.some((flag) => flag.field === field)) parts[field].setAttribute('aria-invalid', 'true');
+      else parts[field].removeAttribute('aria-invalid');
+    }
+    const inLook = row.group === 'look';
+    parts.tick.hidden = inLook;
+    parts.accept.hidden = !inLook;
+    parts.accept.textContent = seen.duplicate && seen.flags.length === 1 ? 'Keep both' : 'Accept';
+    parts.accept.setAttribute('aria-label', parts.accept.textContent + ', No. ' + no);
+    parts.accept.disabled = seen.blocked || seen.converted.state !== 'ok';
+    parts.remove.setAttribute('aria-label', 'Remove No. ' + no + ', ' + name);
+    parts.tick.setAttribute('aria-label', 'Checked, No. ' + no + ', ' + name);
+    parts.tick.checked = showsChecked(row, seen);
+    parts.tick.disabled = seen.blocked || seen.converted.state !== 'ok';
+    parts.photo.setAttribute('aria-expanded', String(row.open));
+    if (!row.open) return;
+    if (!parts.detail) buildDetail(row);
+    parts.detail.dataset.no = no;
+    parts.description.setAttribute('aria-label', 'Claim description, No. ' + no);
+    parts.remarks.setAttribute('aria-label', 'Remarks, No. ' + no);
+    if (row.pdfDoc) parts.preview.setAttribute('aria-label', 'Receipt ' + name);
+    else parts.preview.alt = 'Receipt photo: ' + name;
+    renderDuplicateBox(row, seen.duplicate);
+  });
+  // "Needs a look" on top, each group in claim order. The second header shows when both have rows.
+  const nodesOf = (row) => (row.open ? [row.el.tr, row.el.detail] : [row.el.tr]);
+  const look = state.rows.filter((row) => row.group === 'look');
+  const ok = state.rows.filter((row) => row.group !== 'look');
+  const nodes = [];
+  if (look.length) {
+    groupHeads.look.title.textContent = 'Needs a look · ' + look.length;
+    groupHeads.look.hint.textContent = 'Fix what is red, compare possible duplicates, then accept.';
+    nodes.push(groupHeads.look.tr, ...look.flatMap(nodesOf));
+    if (ok.length) {
+      groupHeads.ok.title.textContent = 'No issues found · ' + ok.length;
+      groupHeads.ok.hint.textContent = ok.filter((row) => row.el.tick.checked).length + ' of ' + ok.length + ' checked';
+      nodes.push(groupHeads.ok.tr);
+    }
+  }
+  nodes.push(...ok.flatMap(nodesOf));
+  placeNodes($('rows'), nodes);
+}
+
+function downloadState() {
+  const count = state.rows.length;
+  if (!count) return { disabled: true, label: 'Download claim' };
+  if (state.queue.some((entry) => entry.status !== 'failed')) return { disabled: true, label: 'Reading receipts…' };
+  const failed = state.queue.length;
+  if (failed) return { disabled: true, label: failed + ' unread: retry or remove' };
+  const open = state.rows.filter((row) => !isDone(row)).length;
+  if (open) return { disabled: true, label: open + ' to check' };
+  return { disabled: false, label: 'Download · ' + counted(count, 'receipt') };
+}
+
+let rendering = false;
+
+function render() {
+  if (rendering) return;
+  rendering = true;
+  try {
+    renderAll();
+  } finally {
+    rendering = false;
+  }
+}
+
+function renderAll() {
+  renderQueue();
+  renderRows();
+  renderSlip();
+  $('emptyState').hidden = state.rows.length > 0;
+  $('sheet').hidden = !state.rows.length;
+  $('sheetMeta').textContent = sheetMetaText();
+  const ready = acceptAllCount();
+  $('acceptAllBtn').hidden = !ready;
+  $('acceptAllBtn').textContent = 'Accept ' + ready + ' unflagged';
+  const download = downloadState();
+  $('downloadBtn').disabled = download.disabled;
+  $('downloadLabel').textContent = download.label;
+  if (state.liveStatus) {
+    const status = queueStatus();
+    writeStatus(status.text, status.kind, status.extra);
+  }
+}
+
+// ---- Wiring ----
+
+$('office').addEventListener('change', () => {
+  $('payout_currency').value = officeCurrency();
+  render();
+});
+$('payout_currency').addEventListener('change', render);
+$('employee_name').addEventListener('input', render);
+$('chargeable').addEventListener('change', showOtherEntity);
+$('business_director').addEventListener('input', showSignOff);
+$('director').addEventListener('input', showSignOff);
+$('chooseBtn').addEventListener('click', () => $('files').click());
+$('acceptAllBtn').addEventListener('click', acceptAll);
+// A row waits with its move to another group until the keyboard focus has left it.
+$('rows').addEventListener('focusout', (event) => {
+  const row = rowHolding(event.target);
+  if (!row || rendering || rowHolding(event.relatedTarget) === row) return;
+  leavingRow = row;
+  render();
+  leavingRow = null;
+});
+$('files').addEventListener('change', () => {
+  const chosen = [...$('files').files];
+  $('files').value = '';
+  enqueue(chosen);
+});
+['dragenter', 'dragover'].forEach((name) => $('drop').addEventListener(name, (event) => {
   event.preventDefault();
-  drop.classList.add('over');
+  $('drop').classList.add('over');
 }));
-['dragleave', 'drop'].forEach((name) => drop.addEventListener(name, (event) => {
+['dragleave', 'drop'].forEach((name) => $('drop').addEventListener(name, (event) => {
   event.preventDefault();
-  drop.classList.remove('over');
+  $('drop').classList.remove('over');
 }));
-drop.addEventListener('drop', (event) => readAll(event.dataTransfer.files));
+$('drop').addEventListener('drop', (event) => enqueue([...event.dataTransfer.files]));
+
+showSignOff();
+loadLists();
 
 fetch('/api/health').then((r) => r.json()).then((h) => {
-  const pill = document.getElementById('health');
+  const pill = $('health');
   pill.textContent = h.gemini_key_set ? 'Gemini ready: ' + h.model : 'Gemini key missing: see README';
-  pill.className = 'pill ' + (h.gemini_key_set ? 'ok' : 'bad');
+  pill.className = 'pill push ' + (h.gemini_key_set ? 'ok' : 'bad');
 }).catch(() => {
-  const pill = document.getElementById('health');
+  const pill = $('health');
   pill.textContent = 'App not reachable';
-  pill.className = 'pill bad';
+  pill.className = 'pill push bad';
 });
 </script>
 </body>
