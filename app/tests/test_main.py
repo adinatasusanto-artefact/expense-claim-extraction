@@ -5,7 +5,9 @@ import main
 import vision
 
 client = TestClient(main.app, base_url="http://127.0.0.1")
-FIELDS = vision.ExtractedReceipt("Kopi Satu", "2026-10-03", 18.5, "MYR", "Coffee at Kopi Satu")
+FIELDS = vision.ExtractedReceipt(
+    vendor="Kopi Satu", date="2026-10-03", amount=18.5, currency="MYR", category="Coffee", description="Meals",
+    country_of_booking="Malaysia", remarks="Coffee at Kopi Satu")
 
 
 @pytest.fixture

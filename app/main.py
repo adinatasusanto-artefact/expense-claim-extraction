@@ -1,6 +1,6 @@
 """Expense claim extraction: the skeleton.
 
-Upload one receipt image, Gemini reads it, the page lists the fields.
+Upload one receipt image or PDF, Gemini reads it, the page lists the fields.
 The tickets in docs/tickets/ add the rest of the claim flow.
 """
 from __future__ import annotations
@@ -15,6 +15,8 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 
+import lists
+import pdf_pages
 import vision
 
 APP_DIR = Path(__file__).parent
@@ -42,19 +44,70 @@ def health() -> dict:
     return {"status": "ok", "model": cfg["model"], "gemini_key_set": bool(cfg["api_key"])}
 
 
+@app.get("/api/categories")
+def categories() -> list[str]:
+    return lists.CATEGORIES
+
+
+@app.get("/api/countries")
+def countries() -> list[str]:
+    return lists.COUNTRIES_OF_BOOKING
+
+
+@app.get("/api/chargeable-options")
+def chargeable_options() -> list[str]:
+    return lists.CHARGEABLE_OPTIONS
+
+
+@app.get("/api/lists")
+def template_lists() -> dict:
+    """The lists the page cannot hold itself: the template's names and the per-category values."""
+    template = lists.template_lists()
+    return {
+        "clients": list(template.clients),
+        "projects": list(template.projects),
+        "validated_by": template.validated_by,
+        "office_currency": lists.OFFICE_CURRENCY,
+        "descriptions": {category: lists.description_for(category) for category in lists.CATEGORIES},
+    }
+
+
 @app.post("/api/extract")
 async def extract(file: UploadFile = File(...)) -> dict:
+    if not vision.settings()["api_key"]:
+        raise HTTPException(status_code=500, detail=vision.MISSING_KEY_MESSAGE)
     receipt_id = str(uuid.uuid4())
     data = await file.read()
-    suffix = Path(file.filename or "receipt.jpg").suffix or ".jpg"
-    (UPLOADS_DIR / f"{receipt_id}{suffix}").write_bytes(data)
-    media_type = mimetypes.guess_type(f"receipt{suffix}")[0] or "image/jpeg"
+    # A PDF is recognised by its content; file name and content type play no part.
+    from_pdf = pdf_pages.is_pdf(data)
+    if from_pdf:
+        try:
+            pages = pdf_pages.render_pages(data)
+        except pdf_pages.PdfError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        # Only the stacked picture is kept; the PDF itself is never written to disk.
+        stored = pdf_pages.png_bytes(pdf_pages.stack(pages))
+        (UPLOADS_DIR / f"{receipt_id}.png").write_bytes(stored)
+        if len(pages) == 1:
+            images = [("image/png", stored)]
+        else:
+            images = [("image/png", pdf_pages.png_bytes(page)) for page in pages]
+    else:
+        suffix = Path(file.filename or "receipt.jpg").suffix or ".jpg"
+        (UPLOADS_DIR / f"{receipt_id}{suffix}").write_bytes(data)
+        images = [(mimetypes.guess_type(f"receipt{suffix}")[0] or "image/jpeg", data)]
     try:
-        extracted = vision.extract_receipt_images([(media_type, data)])
+        extracted = vision.extract_receipt_images(images)
     except vision.ExtractionError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    return {"receipt_id": receipt_id, "image_url": f"/api/receipts/{receipt_id}/image", **extracted.as_dict()}
+    return {
+        "receipt_id": receipt_id,
+        "image_url": f"/api/receipts/{receipt_id}/image",
+        **extracted.as_dict(),
+        "rendered_from_pdf": from_pdf,
+        "pdf_pages_read": len(pages) if from_pdf else None,
+    }
 
 
 @app.get("/api/receipts/{receipt_id}/image")
