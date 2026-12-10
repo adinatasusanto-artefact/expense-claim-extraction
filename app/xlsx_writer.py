@@ -134,22 +134,33 @@ def _rate_table(header: ClaimHeader, claims: list[Claim]) -> list[tuple[str, int
              else convert.rate_per_target(code, target, header.claim_year, header.claim_month)) for code in codes]
 
 
+class _Formula(str):
+    """A formula the writer itself builds. Any other text is saved as text."""
+
+
+def _put(cell, value) -> None:
+    """Writes a value. Text from a receipt or the header stays text, even when it starts with "="."""
+    cell.value = value
+    if isinstance(value, str) and not isinstance(value, _Formula):
+        cell.data_type = "s"  # openpyxl would save a string that starts with "=" as a live formula
+
+
 def _fill_header(ws, header: ClaimHeader) -> None:
     """The steps both data sheets share: empty data rows, the header cells and the sign-off block."""
     for row in ws.iter_rows(min_row=FIRST_ROW, max_row=LAST_ROW, max_col=ws.max_column):
         for cell in row:
             cell.value = None
-    ws["D2"] = header.employee_name
-    ws["D3"] = header.payout_currency
-    ws["D4"] = calendar.month_name[header.claim_month]
-    ws["D5"] = header.office
-    ws["D6"] = RECEIPTS_NOTE
+    _put(ws["D2"], header.employee_name)
+    _put(ws["D3"], header.payout_currency)
+    _put(ws["D4"], calendar.month_name[header.claim_month])
+    _put(ws["D5"], header.office)
+    _put(ws["D6"], RECEIPTS_NOTE)
     if header.validated_by is not None:
-        ws["C68"] = header.validated_by or None
+        _put(ws["C68"], header.validated_by or None)
     if header.business_director:
-        ws["B75"] = header.business_director
+        _put(ws["B75"], header.business_director)
     if header.director:
-        ws["D75"] = header.director
+        _put(ws["D75"], header.director)
 
 
 def _shared_values(number: int, claim: Claim) -> list:
@@ -160,7 +171,7 @@ def _shared_values(number: int, claim: Claim) -> list:
 
 def _write_row(ws, row: int, values: list) -> None:
     for column, value in enumerate(values, start=1):
-        ws.cell(row=row, column=column, value=value)
+        _put(ws.cell(row=row, column=column), value)
 
 
 def _fill_expenses(ws, header: ClaimHeader, claims: list[Claim], rates: list[tuple[str, int | float]]) -> None:
@@ -169,15 +180,15 @@ def _fill_expenses(ws, header: ClaimHeader, claims: list[Claim], rates: list[tup
     for row in RATE_ROWS:
         ws[f"H{row}"] = ws[f"I{row}"] = None
     for row, (code, rate) in zip(RATE_ROWS, rates):
-        ws[f"H{row}"] = code
+        _put(ws[f"H{row}"], code)
         ws[f"I{row}"] = rate
         ws[f"I{row}"].number_format = RATE_FORMAT
-    ws["G11"] = f"Amount in {header.target_currency}"
-    ws["G67"] = f"Total {header.target_currency}"
+    _put(ws["G11"], f"Amount in {header.target_currency}")
+    _put(ws["G67"], f"Total {header.target_currency}")
     for row, claim in enumerate(claims, start=FIRST_ROW):
         _write_row(ws, row, [
             *_shared_values(row - FIRST_ROW + 1, claim),
-            f'=IF(E{row}="","",F{row}/INDEX($I$2:$I$9,MATCH(E{row},$H$2:$H$9,0)))',
+            _Formula(f'=IF(E{row}="","",F{row}/INDEX($I$2:$I$9,MATCH(E{row},$H$2:$H$9,0)))'),
             claim.category, claim.client or None, claim.project or None, claim.project_code or None,
             claim.chargeable or None, claim.chargeable_other_entity or None, claim.remarks or None])
     _widen_columns(ws, "IJKMN")
@@ -187,15 +198,17 @@ def _fill_glints(ws, header: ClaimHeader, claims: list[Claim]) -> None:
     """The client variant: the same rows, plus the amount in the payout currency."""
     _fill_header(ws, header)
     payout = header.payout_currency
-    ws["G11"] = f"Amount in {header.target_currency}"
-    ws["H11"] = f"Amount in {payout}"
-    ws["G67"] = f"Total {header.target_currency}"
-    ws["H67"] = f"Total {payout}"
+    _put(ws["G11"], f"Amount in {header.target_currency}")
+    _put(ws["H11"], f"Amount in {payout}")
+    _put(ws["G67"], f"Total {header.target_currency}")
+    _put(ws["H67"], f"Total {payout}")
+    quoted_payout = payout.replace('"', '""')  # the code sits inside a string of the formula
     for row, claim in enumerate(claims, start=FIRST_ROW):
         _write_row(ws, row, [
             *_shared_values(row - FIRST_ROW + 1, claim),
-            f'=IF(E{row}="","",F{row}/INDEX(Expenses!$I$2:$I$9,MATCH(E{row},Expenses!$H$2:$H$9,0)))',
-            f'=IF(G{row}="","",G{row}*INDEX(Expenses!$I$2:$I$9,MATCH("{payout}",Expenses!$H$2:$H$9,0)))',
+            _Formula(f'=IF(E{row}="","",F{row}/INDEX(Expenses!$I$2:$I$9,MATCH(E{row},Expenses!$H$2:$H$9,0)))'),
+            _Formula(f'=IF(G{row}="","",G{row}*INDEX(Expenses!$I$2:$I$9,'
+                     f'MATCH("{quoted_payout}",Expenses!$H$2:$H$9,0)))'),
             claim.client or None, claim.client or None, claim.project or None, claim.project_code or None,
             claim.chargeable or None, claim.chargeable_other_entity or None, claim.remarks or None])
     _widen_columns(ws, "IJKLNO")

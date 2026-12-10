@@ -275,3 +275,77 @@ def test_a_column_never_grows_past_120(tmp_path, jpeg):
                                                 HEADER))
     assert wb["Expenses"].column_dimensions["N"].width == 120
     assert wb["Expenses_for_Glints"].column_dimensions["O"].width == 120
+
+
+# Gate round 1, [security] app/xlsx_writer.py:157: text from a receipt or the header must never become a formula.
+FORMULA_TEXT = '=HYPERLINK("http://example.invalid","open")'
+
+
+def cells_of(path, sheet, *cells):
+    ws = load_workbook(path)[sheet]
+    return [(ws[cell].data_type, ws[cell].value) for cell in cells]
+
+
+def test_a_description_that_starts_with_an_equals_sign_is_saved_as_text(tmp_path, jpeg):
+    out = xlsx_writer.write_claims(TEMPLATE, tmp_path / "out.xlsx", [(sgd_claim(description="=1+1"), jpeg)])
+    for sheet in DATA_SHEETS:
+        assert cells_of(out, sheet, "C12") == [("s", "=1+1")]
+
+
+@pytest.mark.parametrize(("field", "expenses_cell", "glints_cells"), [
+    ("country_of_booking", "D12", ["D12"]),
+    ("client", "I12", ["I12", "J12"]),
+    ("project", "J12", ["K12"]),
+    ("project_code", "K12", ["L12"]),
+    ("chargeable_other_entity", "M12", ["N12"]),
+    ("remarks", "N12", ["O12"]),
+])
+def test_receipt_text_that_looks_like_a_formula_is_saved_as_text(tmp_path, jpeg, field, expenses_cell, glints_cells):
+    out = xlsx_writer.write_claims(TEMPLATE, tmp_path / "out.xlsx", [(sgd_claim(**{field: FORMULA_TEXT}), jpeg)])
+    assert cells_of(out, "Expenses", expenses_cell) == [("s", FORMULA_TEXT)]
+    assert cells_of(out, "Expenses_for_Glints", *glints_cells) == [("s", FORMULA_TEXT)] * len(glints_cells)
+
+
+@pytest.mark.parametrize(("field", "cell"), [
+    ("employee_name", "D2"), ("office", "D5"), ("validated_by", "C68"), ("business_director", "B75"),
+    ("director", "D75"),
+])
+def test_header_text_that_looks_like_a_formula_is_saved_as_text(tmp_path, jpeg, field, cell):
+    header = ClaimHeader(**{"employee_name": "Alex Tan", "office": "SG", "claim_year": 2026, "claim_month": 9,
+                            "payout_currency": "SGD", field: FORMULA_TEXT})
+    out = xlsx_writer.write_claims(TEMPLATE, tmp_path / "out.xlsx", [(sgd_claim(), jpeg)], header)
+    for sheet in DATA_SHEETS:
+        assert cells_of(out, sheet, cell) == [("s", FORMULA_TEXT)]
+
+
+def test_a_currency_that_looks_like_a_formula_is_saved_as_text(tmp_path, jpeg, monkeypatch):
+    monkeypatch.setattr(convert, "rate_per_target", no_lookup)   # target, payout and receipt share the one code
+    header = ClaimHeader("Alex Tan", "SG", 2026, 9, target_currency="=1+1", payout_currency="=1+1")
+    out = xlsx_writer.write_claims(TEMPLATE, tmp_path / "out.xlsx", [(claim(office="SG", actual_currency="=1+1"), jpeg)],
+                                   header)
+    assert cells_of(out, "Expenses", "D3", "E12", "H2") == [("s", "=1+1")] * 3
+    assert cells_of(out, "Expenses_for_Glints", "D3", "E12") == [("s", "=1+1")] * 2
+
+
+def test_a_quote_in_the_payout_currency_stays_inside_the_formula_text(tmp_path, jpeg, monkeypatch):
+    monkeypatch.setattr(convert, "rate_per_target", no_lookup)
+    code = 'S",A1)&("'
+    header = ClaimHeader("Alex Tan", "SG", 2026, 9, target_currency=code, payout_currency=code)
+    out = xlsx_writer.write_claims(TEMPLATE, tmp_path / "out.xlsx", [(claim(office="SG", actual_currency=code), jpeg)],
+                                   header)
+    assert load_workbook(out)["Expenses_for_Glints"]["H12"].value == (
+        '=IF(G12="","",G12*INDEX(Expenses!$I$2:$I$9,MATCH("S"",A1)&(""",Expenses!$H$2:$H$9,0)))')
+
+
+def test_the_writers_and_the_templates_formulas_stay_formulas(tmp_path, jpeg):
+    out = xlsx_writer.write_claims(TEMPLATE, tmp_path / "out.xlsx", [(sgd_claim(description="=1+1"), jpeg)])
+    assert [kind for kind, _ in cells_of(out, "Expenses", "G12", "G66")] == ["f", "f"]
+    assert [kind for kind, _ in cells_of(out, "Expenses_for_Glints", "G12", "H12", "G66", "H66")] == ["f"] * 4
+
+
+def test_a_long_remark_that_looks_like_a_formula_still_widens_its_column(tmp_path, jpeg):
+    remark = "=" + "R" * 81
+    out = xlsx_writer.write_claims(TEMPLATE, tmp_path / "out.xlsx", [(sgd_claim(remarks=remark), jpeg)])
+    wb = load_workbook(out)
+    assert wb["Expenses"].column_dimensions["N"].width == 84
+    assert wb["Expenses_for_Glints"].column_dimensions["O"].width == 84
