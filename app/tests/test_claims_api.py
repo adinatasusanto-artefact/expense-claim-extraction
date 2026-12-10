@@ -226,3 +226,23 @@ def test_single_claim_answers_404_422_and_500():
 
 def test_single_claim_route_is_a_plain_def():
     assert not inspect.iscoroutinefunction(main.post_claim)
+
+
+@pytest.mark.parametrize(("employee_name", "saved"), [
+    ("../x/Alex Tan", "..-x-Alex-Tan-2026-09-1receipts.xlsx"),
+    ("Alex\\Tan", "Alex-Tan-2026-09-1receipts.xlsx"),
+    ("Alex\tTan", "Alex-Tan-2026-09-1receipts.xlsx"),
+    ("Alex\x7fTan\n", "Alex-Tan--2026-09-1receipts.xlsx"),
+])
+def test_a_name_with_path_characters_stays_inside_the_outputs_folder(outputs, employee_name, saved):
+    response = client.post("/api/claims", json=claims_body([item(stored("r-1"))], employee_name=employee_name))
+    assert response.status_code == 200
+    assert response.headers["content-disposition"] == f'attachment; filename="{saved}"'
+    assert [p.name for p in outputs.iterdir()] == [saved]
+    assert not (outputs.parent / "x").exists()
+
+
+def test_a_single_claim_name_with_path_characters_stays_inside_the_outputs_folder(outputs):
+    response = client.post("/api/claim", json=claim_body(stored("0f1e2d3c-aaaa"), employee_name="/tmp/x"))
+    assert response.status_code == 200
+    assert [p.name for p in outputs.iterdir()] == ["-tmp-x-2026-09-0f1e2d3c.xlsx"]

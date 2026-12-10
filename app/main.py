@@ -33,6 +33,8 @@ OUTPUTS_DIR = APP_DIR / "outputs"
 OUTPUTS_DIR.mkdir(exist_ok=True)
 _OUTPUTS_LOCK = threading.Lock()
 XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+# In a claim file name these become hyphens: the space, the path separators and the control characters.
+_UNSAFE_IN_FILE_NAME = re.compile(r"[ /\\\x00-\x1f\x7f]")
 
 # Used with fullmatch, so path and wildcard characters never reach the file system.
 _RECEIPT_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
@@ -196,7 +198,8 @@ def _checked_item(item: ClaimItemRequest, employee_name: str, office: str,
 
 
 def _claim_file_name(employee_name: str, month: str, tail: str) -> str:
-    return f"{employee_name.replace(' ', '-')}-{month}-{tail}.xlsx"
+    """The saved name and the download name. No employee name can lead out of the outputs folder."""
+    return f"{_UNSAFE_IN_FILE_NAME.sub('-', employee_name)}-{month}-{tail}.xlsx"
 
 
 def _content_disposition(name: str) -> str:
