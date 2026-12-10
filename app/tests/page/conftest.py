@@ -6,6 +6,7 @@ playwright (`test_bi_rates.py::test_importing_the_app_loads_no_playwright`).
 from __future__ import annotations
 
 import base64
+import itertools
 import json
 import mimetypes
 import socket
@@ -288,3 +289,31 @@ def shop() -> dict:
 
 def mime_of(name: str) -> str:
     return mimetypes.guess_type(name)[0] or "application/octet-stream"
+
+
+@pytest.fixture
+def add_receipts(page, model):
+    """Adds one file per reply through the file input and waits until each has joined the table.
+
+    Files go in one at a time, so row numbers follow the order of the replies. `at_once=True` chooses
+    them in one go, as a user does; two readers then decide the order. Default bytes are
+    `synthetic receipt <n>` and default names `receipt-<n>.png`, counted per test.
+    """
+    counter = itertools.count(1)
+
+    def add(*replies: dict, data: list[bytes] | None = None, names: list[str] | None = None,
+            at_once: bool = False) -> None:
+        files = []
+        for index, reply in enumerate(replies):
+            number = next(counter)
+            name = names[index] if names else f"receipt-{number}.png"
+            content = data[index] if data else f"synthetic receipt {number}".encode()
+            # The server reads a PDF as rendered pictures, so its reply cannot be chosen by its bytes.
+            model.reply(reply, None if content.startswith(b"%PDF") else content)
+            files.append((name, mime_of(name), content))
+        for batch in ([files] if at_once else [[file] for file in files]):
+            expected = page.count("tr.receipt") + len(batch)
+            page.set_files("#files", batch)
+            page.wait(f"document.querySelectorAll('tr.receipt').length === {expected}")
+
+    return add

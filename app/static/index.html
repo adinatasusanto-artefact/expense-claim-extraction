@@ -20,24 +20,33 @@
   summary span { color:var(--muted); font-size:13px; margin-left:8px; }
   details .head-row { margin-top:10px; }
   h1 { font-size:18px; margin:0; font-weight:600; }
+  h2 { font-size:16px; margin:0; font-weight:600; }
   .pill { font-size:13px; padding:4px 10px; border:1px solid var(--line); border-radius:999px; color:var(--muted); }
   .pill.ok { color:var(--ok); border-color:var(--ok); }
   .pill.bad { color:var(--bad); border-color:var(--bad); }
   main { max-width:1080px; margin:0 auto; padding:24px; }
-  .drop { display:block; border:2px dashed var(--line); border-radius:8px; padding:28px; text-align:center; background:var(--fill); cursor:pointer; }
+  .drop { display:block; border:2px dashed var(--line); border-radius:8px; padding:28px; text-align:center; background:var(--fill); }
   .drop.over, .drop:focus-within { border-color:var(--ink); }
   .drop input { position:absolute; opacity:0; width:1px; height:1px; }
   .drop strong { display:block; font-size:16px; }
-  .drop span { color:var(--muted); font-size:13px; }
+  .drop span { display:block; color:var(--muted); font-size:13px; margin-bottom:8px; }
   #status { min-height:22px; margin:12px 0; color:var(--muted); }
   #status.bad { color:var(--bad); }
+  #queue { margin:12px 0; padding:0 0 0 24px; }
+  #queue li { padding:2px 0; }
+  .queue-label { color:var(--muted); font-size:13px; margin:0 8px; }
+  .sheet-head { display:flex; align-items:center; flex-wrap:wrap; gap:16px; }
+  #sheetMeta { color:var(--muted); font-size:13px; margin:4px 0 12px; }
   table { width:100%; border-collapse:collapse; }
   th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:middle; }
   th { background:var(--fill); font-size:13px; font-weight:600; }
   td.num { text-align:right; font-variant-numeric:tabular-nums; }
+  td.no, td input { font-variant-numeric:tabular-nums; }
   td img { width:48px; height:48px; object-fit:cover; border:1px solid var(--line); border-radius:4px; display:block; }
-  tr.failed td { color:var(--bad); }
+  .photo { padding:0; border:0; background:none; cursor:pointer; }
+  .doc-icon { display:block; width:48px; height:48px; line-height:48px; text-align:center; font-size:13px; color:var(--muted); border:1px solid var(--line); border-radius:4px; }
   .empty { color:var(--muted); text-align:center; padding:28px 10px; }
+  .empty p { font-size:13px; margin:8px 0 0; }
 </style>
 </head>
 <body>
@@ -100,27 +109,42 @@
       </label>
     </div>
   </details>
-  <label class="drop" id="drop">
-    <input type="file" id="files" accept="image/*" multiple>
-    <strong>Drop receipt photos here, or choose files</strong>
-    <span>One photo per receipt</span>
-  </label>
+  <div class="drop" id="drop">
+    <input type="file" id="files" accept="image/*,.pdf" multiple tabindex="-1" aria-label="Receipt files">
+    <strong>Add receipts</strong>
+    <span>Drop the month's photos or PDFs here, or choose them all at once. Each one is read in about 8 seconds and joins the table below.</span>
+    <button type="button" id="chooseBtn">Choose files</button>
+  </div>
   <p id="status" role="status" aria-live="polite"></p>
-  <table aria-label="Receipts">
-    <thead>
-      <tr><th>No.</th><th>Receipt</th><th>Vendor</th><th>Date</th><th>Currency</th><th>Amount</th><th>Remarks</th></tr>
-    </thead>
-    <tbody id="rows">
-      <tr id="emptyRow"><td class="empty" colspan="7">Nothing on the claim yet.</td></tr>
-    </tbody>
-  </table>
+  <ol id="queue" aria-label="Files being read" hidden></ol>
+  <div class="empty" id="emptyState">
+    <h2>Nothing on the claim yet</h2>
+    <p>Add every receipt for the claim at once. Each one lands in a table with its date, country, category and amount. Rows that need you sit at the top; the rest take one click to accept.</p>
+  </div>
+  <section id="sheet" hidden>
+    <div class="sheet-head">
+      <h2 tabindex="-1">Receipts</h2>
+    </div>
+    <p id="sheetMeta"></p>
+    <table aria-label="Receipts">
+      <thead>
+        <tr><th>No.</th><th>Photo</th><th>Date</th><th>Country</th><th>Category</th><th>Currency</th><th>Amount</th><th>In SGD</th><th>Checked</th></tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
 </main>
 <script>
 const OFFICE_CURRENCY = { ID: 'IDR', MY: 'MYR', SG: 'SGD' };
+const READERS = 2;
 const LISTS_FAILED = "Couldn't load the template lists. Is the app server still running?";
+const NO_DETAIL = 'The server could not read this receipt.';
+const QUEUE_LABELS = { waiting: 'waiting', reading: 'reading…', failed: "couldn't read" };
 const WHOLE_UNIT_CURRENCIES = ['IDR', 'JPY', 'KRW', 'VND'];
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const $ = (id) => document.getElementById(id);
+
+// ---- Rules: plain functions of their arguments ----
 
 // The amount a user typed, in either separator style. No amount gives null.
 function parseAmount(text) {
@@ -189,17 +213,78 @@ function monthSpan(dates) {
   return oneYear ? listed + ' ' + months[0].slice(0, 4) : listed;
 }
 
-// lists: null until the four template lists have loaded.
-const state = { lists: null };
+function signOffText(business, director) {
+  const missing = [];
+  if (!business.trim()) missing.push('Business Director');
+  if (!director.trim()) missing.push('Director');
+  return missing.length ? missing.join(' and ') + ' not set' : 'approvers set';
+}
+
+function counted(count, noun) {
+  return count + ' ' + noun + (count === 1 ? '' : 's');
+}
+
+function twoDigits(number) {
+  return String(number).padStart(2, '0');
+}
+
+// ---- State ----
+
+// lists: null until the four template lists have loaded. rows: the receipts in claim order.
+// queue: the files waiting, being read or failed. batchRead: receipts read since the queue was last empty.
+// liveStatus: true while the status line follows the queue; a message from an action turns it off.
+const state = { lists: null, rows: [], queue: [], batchRead: 0, liveStatus: false };
+let nextRowId = 1;
 let listsLoaded;
 const listsReady = new Promise((resolve) => { listsLoaded = resolve; });
 
-function setStatus(text, kind, extra) {
+function el(tag, attributes, ...children) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes || {})) {
+    if (name === 'class') node.className = value;
+    else if (name === 'text') node.textContent = value;
+    else node.setAttribute(name, value);
+  }
+  node.append(...children);
+  return node;
+}
+
+// ---- Status line ----
+
+let shownStatus = '';
+
+function writeStatus(text, kind, extra) {
+  const key = text + '|' + (kind || '') + '|' + (extra ? extra.tagName : '');
+  if (key === shownStatus) return;
+  shownStatus = key;
   const line = $('status');
   line.className = kind || '';
   line.textContent = text;
   if (extra) line.append(' ', extra);
 }
+
+// A message from an action. It stays until the next queue event.
+function setStatus(text, kind, extra) {
+  state.liveStatus = false;
+  shownStatus = '';
+  writeStatus(text, kind, extra);
+}
+
+function queueStatus() {
+  const busy = state.queue.filter((entry) => entry.status !== 'failed').length;
+  const failed = state.queue.filter((entry) => entry.status === 'failed');
+  if (busy) {
+    return { text: 'Reading ' + counted(busy, 'receipt') + '… about 8 seconds each, ' + READERS
+      + ' at a time. Each one joins the table once read.', extra: el('progress') };
+  }
+  if (failed.length) {
+    return { text: counted(failed.length, 'receipt') + " couldn't be read: " + failed[0].detail, kind: 'bad' };
+  }
+  if (state.batchRead) return { text: 'All ' + counted(state.batchRead, 'receipt') + ' read.' };
+  return { text: '' };
+}
+
+// ---- Header ----
 
 async function getJson(url) {
   const response = await fetch(url);
@@ -208,24 +293,12 @@ async function getJson(url) {
 }
 
 function addOptions(parent, values) {
-  for (const value of values) {
-    const option = document.createElement('option');
-    option.value = value;
-    option.textContent = value;
-    parent.append(option);
-  }
+  for (const value of values) parent.append(el('option', { value, text: value }));
 }
 
 // "Which entity" shows only for the second served value, the "other entity" one.
 function showOtherEntity() {
   $('otherWrap').hidden = !state.lists || $('chargeable').value !== state.lists.chargeable[1];
-}
-
-function signOffText(business, director) {
-  const missing = [];
-  if (!business.trim()) missing.push('Business Director');
-  if (!director.trim()) missing.push('Director');
-  return missing.length ? missing.join(' and ') + ' not set' : 'approvers set';
 }
 
 function showSignOff() {
@@ -257,97 +330,297 @@ async function loadLists() {
   listsLoaded();
 }
 
-$('office').addEventListener('change', () => { $('payout_currency').value = officeCurrency(); });
-$('chargeable').addEventListener('change', showOtherEntity);
-$('business_director').addEventListener('input', showSignOff);
-$('director').addEventListener('input', showSignOff);
-showSignOff();
-loadLists();
+// ---- Reading queue ----
 
-const rows = document.getElementById('rows');
-const statusLine = document.getElementById('status');
-const drop = document.getElementById('drop');
-const picker = document.getElementById('files');
-let count = 0;
-
-function cell(text, className) {
-  const td = document.createElement('td');
-  td.textContent = text == null || text === '' ? '—' : String(text);
-  if (className) td.className = className;
-  return td;
+async function sha256Hex(file) {
+  try {
+    const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+    return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  } catch (err) {
+    return null;  // no Web Crypto on this origin: the same-file check is skipped
+  }
 }
 
-function addRow(receipt) {
-  const empty = document.getElementById('emptyRow');
-  if (empty) empty.remove();
-  count += 1;
-  const tr = document.createElement('tr');
-  tr.append(cell(count));
-  const pic = document.createElement('td');
-  if (receipt.image_url) {
-    const img = document.createElement('img');
-    img.src = receipt.image_url;
-    img.alt = 'Receipt ' + count;
-    pic.append(img);
-  } else {
-    pic.textContent = '—';
-  }
-  tr.append(pic);
-  if (receipt.error) {
-    tr.className = 'failed';
-    const td = cell(receipt.name + ': ' + receipt.error);
-    td.colSpan = 5;
-    tr.append(td);
-  } else {
-    const amount = receipt.amount == null ? null
-      : Number(receipt.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    tr.append(cell(receipt.vendor), cell(receipt.date), cell(receipt.currency), cell(amount, 'num'), cell(receipt.remarks));
-  }
-  rows.append(tr);
-}
-
-async function readOne(file) {
+// One POST /api/extract. Gives {data} on a 200 and {detail} on any failure.
+async function requestExtraction(file) {
   const body = new FormData();
   body.append('file', file);
   try {
     const response = await fetch('/api/extract', { method: 'POST', body });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) return { name: file.name, error: data.detail || ('Error ' + response.status) };
-    return data;
+    if (response.ok) return { data };
+    return { detail: typeof data.detail === 'string' && data.detail ? data.detail : NO_DETAIL };
   } catch (err) {
-    return { name: file.name, error: 'The app did not answer.' };
+    return { detail: NO_DETAIL };
   }
 }
 
-async function readAll(fileList) {
-  const files = Array.from(fileList);
-  for (let i = 0; i < files.length; i += 1) {
-    statusLine.textContent = 'Reading ' + (i + 1) + ' of ' + files.length + ': ' + files[i].name;
-    addRow(await readOne(files[i]));
+async function readEntry(entry) {
+  entry.status = 'reading';
+  const [sha, answer] = await Promise.all([sha256Hex(entry.file), requestExtraction(entry.file)]);
+  entry.sha = sha;
+  if (answer.data) {
+    await listsReady;
+    state.queue.splice(state.queue.indexOf(entry), 1);
+    joinTable(entry, answer.data);
+    state.batchRead += 1;
+  } else {
+    entry.status = 'failed';
+    entry.detail = answer.detail;
   }
-  statusLine.textContent = files.length ? 'Read ' + files.length + ' file' + (files.length === 1 ? '' : 's') + '.' : '';
-  picker.value = '';
+  state.liveStatus = true;
+  pump();
+  render();
 }
 
-picker.addEventListener('change', () => readAll(picker.files));
-['dragenter', 'dragover'].forEach((name) => drop.addEventListener(name, (event) => {
+function pump() {
+  let reading = state.queue.filter((entry) => entry.status === 'reading').length;
+  for (const entry of state.queue) {
+    if (reading >= READERS) break;
+    if (entry.status !== 'waiting') continue;
+    reading += 1;
+    readEntry(entry);
+  }
+}
+
+function enqueue(files) {
+  if (!files.length) return;
+  if (!state.queue.length) state.batchRead = 0;
+  for (const file of files) state.queue.push({ file, name: file.name, sha: null, status: 'waiting', detail: '' });
+  state.liveStatus = true;
+  pump();
+  render();
+}
+
+function retryEntry(entry) {
+  entry.status = 'waiting';
+  entry.detail = '';
+  state.liveStatus = true;
+  pump();
+  render();
+  $('chooseBtn').focus();
+}
+
+function dropEntry(entry) {
+  state.queue.splice(state.queue.indexOf(entry), 1);
+  state.liveStatus = true;
+  render();
+  $('chooseBtn').focus();
+}
+
+let shownQueue = '';
+
+function renderQueue() {
+  const list = $('queue');
+  list.hidden = !state.queue.length;
+  const key = state.queue.map((entry) => entry.name + ':' + entry.status).join('|');
+  if (key === shownQueue) return;
+  shownQueue = key;
+  list.replaceChildren(...state.queue.map((entry) => {
+    const item = el('li', { 'data-state': entry.status },
+      el('span', { class: 'queue-name', text: entry.name }),
+      el('span', { class: 'queue-label', text: QUEUE_LABELS[entry.status] }));
+    if (entry.status === 'failed') {
+      item.title = entry.detail;
+      const retry = el('button', { type: 'button', 'aria-label': 'Retry ' + entry.name, text: 'Retry' });
+      const remove = el('button', { type: 'button', 'aria-label': 'Remove ' + entry.name, text: 'Remove' });
+      retry.addEventListener('click', () => retryEntry(entry));
+      remove.addEventListener('click', () => dropEntry(entry));
+      item.append(retry, ' ', remove);
+    }
+    return item;
+  }));
+}
+
+// ---- Rows ----
+
+function receiptName(row) {
+  return row.vendor || row.description || row.fileName;
+}
+
+// The flags of a row, in rule order. Part C fills this in.
+function flagsOf(row) {
+  return [];
+}
+
+function conversion(row) {
+  return { state: 'incomplete' };
+}
+
+function isDone(row) {
+  const flags = flagsOf(row);
+  return row.checked && conversion(row).state === 'ok'
+    && !flags.some((flag) => flag.kind === 'block' || flag.dupOf);
+}
+
+function thumbnail(row) {
+  if (row.pdfDoc) return el('span', { class: 'doc-icon', 'aria-hidden': 'true', text: 'PDF' });
+  return el('img', { src: row.picture, alt: '' });
+}
+
+function text(value) {
+  return typeof value === 'string' ? value : '';
+}
+
+function joinTable(entry, data) {
+  const fromPdf = data.rendered_from_pdf === true;
+  const amount = data.amount == null ? null : Number(data.amount);
+  const row = {
+    id: nextRowId++,
+    fileName: entry.name,
+    sha: entry.sha,
+    picture: fromPdf ? data.image_url : URL.createObjectURL(entry.file),
+    pdfDoc: !fromPdf && /\.pdf$/i.test(entry.name),
+    date: text(data.date),
+    description: text(data.description) || text(data.vendor),
+    country: text(data.country_of_booking),
+    currency: currencyCode(data.currency),
+    amount: Number.isFinite(amount) ? amount : null,
+    category: text(data.category),
+    remarks: text(data.remarks),
+    vendor: text(data.vendor),
+    checked: false,
+    touched: false,
+    separate: false,
+    group: null,
+  };
+  buildRow(row);
+  state.rows.push(row);
+  row.group = flagsOf(row).length ? 'look' : 'ok';
+}
+
+function edited(row) {
+  row.touched = true;
+  render();
+}
+
+// Builds the row's elements once. render() updates them in place and never replaces a control.
+function buildRow(row) {
+  const lists = state.lists;
+  const date = el('input', { type: 'date' });
+  date.value = row.date;
+  const country = el('select', {}, el('option', { value: '', text: 'Not set' }));
+  addOptions(country, lists.countries);
+  country.value = row.country;
+  row.country = country.value;
+  const category = el('select', {}, el('option', { value: '', text: 'Pick a category' }));
+  addOptions(category, lists.categories);
+  category.value = row.category;
+  row.category = category.value;
+  const currency = el('input', { type: 'text', maxlength: '3', size: '4', autocomplete: 'off', spellcheck: 'false' });
+  currency.value = row.currency;
+  const amount = el('input', { type: 'text', inputmode: 'decimal', size: '10', autocomplete: 'off' });
+  if (row.amount != null) amount.value = row.amount > 0 ? formatAmount(row.amount, row.currency) : String(row.amount);
+  const photo = el('button', { type: 'button', class: 'photo', 'aria-expanded': 'false' }, thumbnail(row));
+  const no = el('td', { class: 'no' });
+  const sgd = el('td', { class: 'sgd num' });
+  const check = el('td', { class: 'check' });
+  const tr = el('tr', { class: 'receipt' }, no, el('td', {}, photo), el('td', {}, date), el('td', {}, country),
+    el('td', {}, category), el('td', {}, currency), el('td', {}, amount), sgd, check);
+
+  date.addEventListener('input', () => { row.date = date.value; edited(row); });
+  country.addEventListener('change', () => { row.country = country.value; edited(row); });
+  category.addEventListener('change', () => { row.category = category.value; edited(row); });
+  currency.addEventListener('input', () => { row.currency = currencyCode(currency.value); edited(row); });
+  amount.addEventListener('input', () => { row.amount = parseAmount(amount.value); edited(row); });
+
+  row.el = { tr, no, photo, date, country, category, currency, amount, sgd, check };
+}
+
+// Puts the nodes in order. The node that holds the keyboard focus is never taken out of the
+// document, because that would drop the focus; the others are placed around it.
+function placeNodes(parent, wanted) {
+  const current = [...parent.children];
+  if (current.length === wanted.length && current.every((node, index) => node === wanted[index])) return;
+  const anchor = wanted.find((node) => node.contains(document.activeElement));
+  if (!anchor) {
+    parent.replaceChildren(...wanted);
+    return;
+  }
+  for (const node of current) {
+    if (node !== anchor) node.remove();
+  }
+  const at = wanted.indexOf(anchor);
+  anchor.before(...wanted.slice(0, at));
+  anchor.after(...wanted.slice(at + 1));
+}
+
+function renderRows() {
+  state.rows.forEach((row, index) => {
+    const no = index + 1;
+    const name = receiptName(row);
+    const parts = row.el;
+    parts.tr.dataset.no = no;
+    parts.tr.dataset.group = row.group;
+    parts.no.textContent = twoDigits(no);
+    parts.photo.setAttribute('aria-label', 'Photo and remarks, No. ' + no + ', ' + name);
+    parts.date.setAttribute('aria-label', 'Date, No. ' + no);
+    parts.country.setAttribute('aria-label', 'Country of booking, No. ' + no);
+    parts.category.setAttribute('aria-label', 'Category, No. ' + no);
+    parts.currency.setAttribute('aria-label', 'Currency, No. ' + no);
+    parts.amount.setAttribute('aria-label', 'Amount, No. ' + no);
+  });
+  placeNodes($('rows'), state.rows.map((row) => row.el.tr));
+}
+
+function downloadState() {
+  const count = state.rows.length;
+  if (!count) return { disabled: true, label: 'Download claim' };
+  if (state.queue.some((entry) => entry.status !== 'failed')) return { disabled: true, label: 'Reading receipts…' };
+  const failed = state.queue.length;
+  if (failed) return { disabled: true, label: failed + ' unread: retry or remove' };
+  const open = state.rows.filter((row) => !isDone(row)).length;
+  if (open) return { disabled: true, label: open + ' to check' };
+  return { disabled: false, label: 'Download · ' + counted(count, 'receipt') };
+}
+
+function render() {
+  renderQueue();
+  renderRows();
+  $('emptyState').hidden = state.rows.length > 0;
+  $('sheet').hidden = !state.rows.length;
+  const download = downloadState();
+  $('downloadBtn').disabled = download.disabled;
+  $('downloadLabel').textContent = download.label;
+  if (state.liveStatus) {
+    const status = queueStatus();
+    writeStatus(status.text, status.kind, status.extra);
+  }
+}
+
+// ---- Wiring ----
+
+$('office').addEventListener('change', () => { $('payout_currency').value = officeCurrency(); });
+$('chargeable').addEventListener('change', showOtherEntity);
+$('business_director').addEventListener('input', showSignOff);
+$('director').addEventListener('input', showSignOff);
+$('chooseBtn').addEventListener('click', () => $('files').click());
+$('files').addEventListener('change', () => {
+  const chosen = [...$('files').files];
+  $('files').value = '';
+  enqueue(chosen);
+});
+['dragenter', 'dragover'].forEach((name) => $('drop').addEventListener(name, (event) => {
   event.preventDefault();
-  drop.classList.add('over');
+  $('drop').classList.add('over');
 }));
-['dragleave', 'drop'].forEach((name) => drop.addEventListener(name, (event) => {
+['dragleave', 'drop'].forEach((name) => $('drop').addEventListener(name, (event) => {
   event.preventDefault();
-  drop.classList.remove('over');
+  $('drop').classList.remove('over');
 }));
-drop.addEventListener('drop', (event) => readAll(event.dataTransfer.files));
+$('drop').addEventListener('drop', (event) => enqueue([...event.dataTransfer.files]));
+
+showSignOff();
+loadLists();
 
 fetch('/api/health').then((r) => r.json()).then((h) => {
-  const pill = document.getElementById('health');
+  const pill = $('health');
   pill.textContent = h.gemini_key_set ? 'Gemini ready: ' + h.model : 'Gemini key missing: see README';
-  pill.className = 'pill ' + (h.gemini_key_set ? 'ok' : 'bad');
+  pill.className = 'pill push ' + (h.gemini_key_set ? 'ok' : 'bad');
 }).catch(() => {
-  const pill = document.getElementById('health');
+  const pill = $('health');
   pill.textContent = 'App not reachable';
-  pill.className = 'pill bad';
+  pill.className = 'pill push bad';
 });
 </script>
 </body>
