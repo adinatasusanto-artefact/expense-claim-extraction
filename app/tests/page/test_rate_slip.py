@@ -61,3 +61,85 @@ def test_slip_lines_name_a_missing_date_and_category_and_follow_claim_order(page
     assert page.texts("#lines .line-no") == ["01", "02"]
     page.click('[aria-label="Remove No. 1, Meals"]')
     assert page.texts("#lines .line-desc") == ["Shop"]
+
+
+def rate_row(page, term: str) -> list[str]:
+    """The main text, the small text and the number of buttons of the rates row with this term."""
+    return page.eval(f"""(() => {{
+        const dt = [...document.querySelectorAll('#rates dt')].find(node => node.textContent === {term!r});
+        const dd = dt.nextElementSibling;
+        return [dd.querySelector('.rate-main').textContent, dd.querySelector('.rate-small').textContent,
+                dd.querySelectorAll('button').length];
+    }})()""")
+
+
+def test_rates_block_lists_sgd_idr_and_myr_for_october(page, shop, add_receipts):
+    add_receipts(*claim(shop))
+    page.expect_text("#rates dd:nth-of-type(3) .rate-main", "4,488.46 IDR")
+    assert page.texts("#rates dt") == ["SGD Oct 2026", "IDR Oct 2026", "MYR Oct 2026"]
+    assert page.texts("#rates .rate-main") == ["14,257.56 IDR", "base currency", "4,488.46 IDR"]
+    assert page.texts("#rates .rate-small") == ["per 1 SGD · max of 22 days", "10,000 IDR = 0.7014 SGD",
+                                                "max of 22 days · 1 MYR = 0.3148 SGD"]
+    assert "BI KURS TRANSAKSI · SELL MAX" in page.text("aside")
+    assert "Highest daily BI Sell rate in the claim month, for every receipt, cross-rated through IDR." in page.text(
+        "aside")
+    assert not page.visible("#ratesEmpty")
+
+
+def test_try_again_requests_a_failed_rate_again_and_the_row_returns_down(page, shop, add_receipts, bank_indonesia):
+    bank_indonesia.fail("MYR")
+    add_receipts(shop)
+    page.expect_text('tr.receipt[data-no="1"] .flags', "No Bank Indonesia rate for MYR")
+    assert page.attr('tr.receipt[data-no="1"]', "data-group") == "look"
+    page.expect_text("#rates dd:nth-of-type(3) .rate-main",
+                     "Could not read Bank Indonesia's MYR rate for 2026-10: stubbed outage")
+    bank_indonesia.heal("MYR")
+    page.click("#rates button:text-is('Try again')")
+    page.expect_text('tr.receipt[data-no="1"] td.sgd', "3.94")
+    assert page.attr('tr.receipt[data-no="1"]', "data-group") == "ok"
+    assert page.count("#rates button") == 0
+    assert page.eval("performance.getEntriesByType('resource').filter(e => e.name.includes('currency=MYR')).length") == 2
+
+
+def test_a_row_the_user_edited_stays_up_after_its_rate_arrives(page, shop, add_receipts, bank_indonesia):
+    bank_indonesia.fail("MYR")
+    add_receipts(shop)
+    page.expect_text('tr.receipt[data-no="1"] .flags', "No Bank Indonesia rate for MYR")
+    page.fill('[aria-label="Amount, No. 1"]', "13")
+    bank_indonesia.heal("MYR")
+    page.click("#rates button:text-is('Try again')")
+    page.expect_text('tr.receipt[data-no="1"] td.sgd', "4.09")
+    assert page.attr('tr.receipt[data-no="1"]', "data-group") == "look"
+
+
+def test_rates_block_keeps_idr_when_paid_back_in_sgd(page, shop, add_receipts):
+    add_receipts(*claim(shop))
+    page.expect_text("#rates dd:nth-of-type(3) .rate-main", "4,488.46 IDR")
+    page.select("#payout_currency", "SGD")
+    assert page.texts("#rates dt") == ["SGD Oct 2026", "IDR Oct 2026", "MYR Oct 2026"]
+
+
+def test_the_payout_currency_gets_its_own_rates_row(page, shop, add_receipts):
+    add_receipts({**shop, "currency": "SGD", "amount": 20, "country_of_booking": "Singapore"})
+    assert page.texts("#rates dt") == ["SGD Oct 2026", "IDR Oct 2026"]
+    page.select("#payout_currency", "MYR")
+    assert page.texts("#rates dt") == ["SGD Oct 2026", "MYR Oct 2026"]
+
+
+def test_an_sgd_claim_paid_in_sgd_needs_no_rates(page, shop, add_receipts):
+    assert page.text("#ratesEmpty") == "Rates appear here once a receipt needs converting."
+    page.select("#office", "SG")
+    add_receipts({**shop, "currency": "SGD", "amount": 20, "country_of_booking": "Singapore"})
+    page.expect_text('tr.receipt[data-no="1"] td.sgd', "20.00")
+    assert page.text("#ratesEmpty") == "Rates appear here once a receipt needs converting."
+    assert page.count("#rates dt") == 0
+
+
+def test_a_loading_rate_row_says_it_is_reading_bank_indonesia(page, shop, add_receipts):
+    page.hold(RATES)
+    add_receipts(shop)
+    page.expect_text("#rates dd:nth-of-type(1) .rate-main", "reading Bank Indonesia…")
+    assert rate_row(page, "MYR Oct 2026") == ["reading Bank Indonesia…", "first lookup of a month: about 10 s", 0]
+    assert rate_row(page, "IDR Oct 2026") == ["base currency", " ", 0]
+    page.release(RATES)
+    page.expect_text("#rates dd:nth-of-type(2) .rate-small", "10,000 IDR = 0.7014 SGD")

@@ -35,6 +35,13 @@
   .line-desc, .line-value { display:block; }
   .line-sub, .line-orig, .line-error { display:block; }
   .line-money { text-align:right; }
+  h3 { font-size:13px; font-weight:600; margin:16px 0 8px; }
+  #rates { margin:0; }
+  #rates dt { font-size:13px; color:var(--muted); margin-top:8px; }
+  #rates dd { margin:0; }
+  .rate-main, .rate-small { display:block; }
+  .rate-small, .slip-note { color:var(--muted); font-size:13px; white-space:pre-wrap; }
+  aside .empty { padding:12px 0; font-size:13px; }
   .drop { display:block; border:2px dashed var(--line); border-radius:8px; padding:28px; text-align:center; background:var(--fill); }
   .drop.over, .drop:focus-within { border-color:var(--ink); }
   .drop input { position:absolute; opacity:0; width:1px; height:1px; }
@@ -166,6 +173,10 @@
   <p id="slipWho">EMPLOYEE · ID OFFICE</p>
   <ol id="lines"></ol>
   <p class="empty" id="linesEmpty">No receipts yet. Each one prints here with its converted amount once it is read.</p>
+  <h3>BI KURS TRANSAKSI · SELL MAX</h3>
+  <dl id="rates"></dl>
+  <p class="empty" id="ratesEmpty">Rates appear here once a receipt needs converting.</p>
+  <p class="slip-note">Highest daily BI Sell rate in the claim month, for every receipt, cross-rated through IDR.</p>
 </aside>
 </div>
 <script>
@@ -547,7 +558,7 @@ function regroup(row, seen) {
       row.group = 'look';
       row.rateOnly = false;
     }
-  } else if (row.rateOnly && !row.touched && !seen.flags.length) {
+  } else if (row.rateOnly && !row.touched && !seen.flags.length && seen.converted.state !== 'pending') {
     // It moved up only for a rate that has now arrived: back down by itself.
     row.group = 'ok';
     row.rateOnly = false;
@@ -949,8 +960,67 @@ function slipDate(date) {
   return /^\d{4}-\d{2}-\d{2}/.test(date) ? date.slice(8, 10) + '.' + date.slice(5, 7) : 'no date';
 }
 
+// The currencies the rates block lists for the claim month: SGD first, then by code. A receipt in
+// SGD on a claim reimbursed in SGD needs no rate and adds nothing.
+function rateCodes(month) {
+  const codes = new Set();
+  if (!month) return [];
+  const payout = $('payout_currency').value;
+  for (const row of state.rows) {
+    if (!CURRENCY_CODE.test(row.currency)) continue;
+    if (row.currency === 'SGD' && payout === 'SGD') continue;
+    codes.add('SGD').add(row.currency).add(payout);
+  }
+  return [...codes].sort((a, b) => (a === 'SGD' ? -1 : b === 'SGD' ? 1 : a.localeCompare(b)));
+}
+
+function retryRate(code, month) {
+  state.rates.delete(code + ':' + month);
+  rateFor(code, month);
+  render();
+}
+
+// One row of the rates block as {main, small, retry}. `small` is one blank where the text needs the SGD rate.
+function rateRowText(code, entry, target) {
+  const perSgd = (rate) => formatNumber(rate / target.rate, 4) + ' SGD';
+  if (code === 'IDR') {
+    return { main: 'base currency', small: target.status === 'ok' ? '10,000 IDR = ' + perSgd(10000) : ' ' };
+  }
+  if (entry.status === 'loading') {
+    return { main: 'reading Bank Indonesia…', small: 'first lookup of a month: about 10 s' };
+  }
+  if (entry.status === 'error') return { main: entry.detail, small: '', retry: entry.retry };
+  const main = formatNumber(entry.rate, 2) + ' IDR';
+  const days = 'max of ' + entry.days + ' days';
+  if (code === 'SGD') return { main, small: 'per 1 SGD · ' + days };
+  return { main, small: days + (target.status === 'ok' ? ' · 1 ' + code + ' = ' + perSgd(entry.rate) : '') };
+}
+
+let shownRates = '';
+
+function renderRates(month) {
+  const codes = rateCodes(month);
+  const target = codes.length ? rateFor('SGD', month) : null;
+  const rows = codes.map((code) => ({ code, ...rateRowText(code, rateFor(code, month), target) }));
+  $('ratesEmpty').hidden = rows.length > 0;
+  const key = month + JSON.stringify(rows);
+  if (key === shownRates) return;
+  shownRates = key;
+  $('rates').replaceChildren(...rows.flatMap((row) => {
+    const small = el('span', { class: 'rate-small', text: row.small });
+    if (row.retry) {
+      const again = el('button', { type: 'button', text: 'Try again' });
+      again.addEventListener('click', () => retryRate(row.code, month));
+      small.append(again);
+    }
+    return [el('dt', { text: row.code + ' ' + monthLabel(month) }),
+      el('dd', {}, el('span', { class: 'rate-main', text: row.main }), small)];
+  }));
+}
+
 function renderSlip() {
   const month = currentClaimMonth();
+  renderRates(month);
   $('slipMonth').textContent = month ? 'CLAIM · ' + monthLabel(month).toUpperCase() : 'CLAIM';
   $('slipWho').textContent = ($('employee_name').value.trim().toUpperCase() || 'EMPLOYEE') + ' · '
     + $('office').value + ' OFFICE';
