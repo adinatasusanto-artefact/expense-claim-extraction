@@ -12,6 +12,9 @@
   .head-row { display:flex; align-items:center; flex-wrap:wrap; gap:16px; }
   .field { display:flex; flex-direction:column; font-size:13px; color:var(--muted); }
   .push { margin-left:auto; }
+  fieldset { margin:12px 0 0; padding:8px 12px 10px; border:1px solid var(--line); }
+  legend { font-size:13px; color:var(--muted); padding:0 4px; }
+  [hidden] { display:none !important; }
   h1 { font-size:18px; margin:0; font-weight:600; }
   .pill { font-size:13px; padding:4px 10px; border:1px solid var(--line); border-radius:999px; color:var(--muted); }
   .pill.ok { color:var(--ok); border-color:var(--ok); }
@@ -55,6 +58,28 @@
     <span class="pill push" id="health">Checking Gemini…</span>
     <button type="button" id="downloadBtn" disabled><span id="downloadLabel">Download claim</span></button>
   </div>
+  <fieldset>
+    <legend>Same on every receipt</legend>
+    <div class="head-row">
+      <label class="field" for="client">Client
+        <input type="text" id="client" list="clientList" placeholder="Client name" autocomplete="off">
+      </label>
+      <datalist id="clientList"></datalist>
+      <label class="field" for="project">Project
+        <input type="text" id="project" list="projectList" placeholder="Project name" autocomplete="off">
+      </label>
+      <datalist id="projectList"></datalist>
+      <label class="field" for="project_code">Project code
+        <input type="text" id="project_code" placeholder="Project code" autocomplete="off" spellcheck="false">
+      </label>
+      <label class="field" for="chargeable">Chargeable?
+        <select id="chargeable"><option value="">Not set</option></select>
+      </label>
+      <label class="field" id="otherWrap" for="chargeable_other_entity" hidden>Which entity
+        <input type="text" id="chargeable_other_entity" placeholder="Entity name" autocomplete="off">
+      </label>
+    </div>
+  </fieldset>
 </header>
 <main>
   <label class="drop" id="drop">
@@ -94,6 +119,20 @@ async function getJson(url) {
   return response.json();
 }
 
+function addOptions(parent, values) {
+  for (const value of values) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = value;
+    parent.append(option);
+  }
+}
+
+// "Which entity" shows only for the second served value, the "other entity" one.
+function showOtherEntity() {
+  $('otherWrap').hidden = !state.lists || $('chargeable').value !== state.lists.chargeable[1];
+}
+
 function officeCurrency() {
   const map = state.lists ? state.lists.office_currency : OFFICE_CURRENCY;
   return map[$('office').value] || OFFICE_CURRENCY[$('office').value];
@@ -110,11 +149,16 @@ async function loadLists() {
     return;
   }
   $('payout_currency').value = officeCurrency();
+  addOptions($('clientList'), state.lists.clients);
+  addOptions($('projectList'), state.lists.projects);
+  addOptions($('chargeable'), state.lists.chargeable);
+  showOtherEntity();
   document.documentElement.dataset.lists = 'ready';
   listsLoaded();
 }
 
 $('office').addEventListener('change', () => { $('payout_currency').value = officeCurrency(); });
+$('chargeable').addEventListener('change', showOtherEntity);
 loadLists();
 
 const rows = document.getElementById('rows');

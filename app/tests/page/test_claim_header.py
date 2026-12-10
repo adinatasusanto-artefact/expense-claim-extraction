@@ -42,3 +42,41 @@ def test_a_failed_list_shows_the_template_lists_error(browser, app_url, monkeypa
         assert "bad" in page.attr("#status", "class")
     finally:
         page.close()
+
+
+def test_chargeable_offers_not_set_then_the_served_values(page):
+    assert page.options("#chargeable") == ["Not set", "Yes to client", "Yes to other entity", "No"]
+    assert page.attr("#chargeable option", "value") == ""
+
+
+def test_which_entity_shows_only_for_the_other_entity_value(page):
+    assert not page.visible("#otherWrap")
+    page.select("#chargeable", 2)
+    assert page.visible("#otherWrap")
+    page.select("#chargeable", "Yes to client")
+    assert not page.visible("#otherWrap")
+    page.select("#chargeable", 2)
+    page.select("#chargeable", "No")
+    assert not page.visible("#otherWrap")
+
+
+def test_client_and_project_suggest_the_served_names_and_accept_any_typed_name(page):
+    served = page.eval("fetch('/api/lists').then(r => r.json())")
+    assert page.eval("[...document.getElementById('client').list.options].map(o => o.value)") == served["clients"]
+    assert page.eval("[...document.getElementById('project').list.options].map(o => o.value)") == served["projects"]
+    assert "Client Z" not in served["clients"] and "Project Z" not in served["projects"]
+    for field, name in [("#client", "Client B"), ("#client", "Client Z"), ("#project", "Project B"),
+                        ("#project", "Project Z")]:
+        page.fill(field, name)
+        page.press(field, "Tab")
+        assert page.value(field) == name
+
+
+def test_same_on_every_receipt_fields_carry_their_rules(page):
+    assert page.text("header fieldset legend") == "Same on every receipt"
+    placeholders = {"#client": "Client name", "#project": "Project name", "#project_code": "Project code",
+                    "#chargeable_other_entity": "Entity name"}
+    for field, placeholder in placeholders.items():
+        assert page.attr(field, "placeholder") == placeholder
+        assert page.attr(field, "autocomplete") == "off"
+    assert page.attr("#project_code", "spellcheck") == "false"
