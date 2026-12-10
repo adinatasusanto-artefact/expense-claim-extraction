@@ -1,8 +1,15 @@
 """Writes the claim file: a filled copy of the claim template. The template itself is only read."""
 from __future__ import annotations
 
+import calendar
+import os
+import shutil
+import tempfile
 from dataclasses import dataclass
 from datetime import date
+from pathlib import Path
+
+from openpyxl import load_workbook
 
 import convert
 import lists
@@ -60,3 +67,84 @@ class ClaimHeader:
         """The header of a claim that names none: employee, office, target and month of its first receipt."""
         return cls(claim.employee_name, claim.office, claim.receipt_date.year, claim.receipt_date.month,
                    claim.target_currency)
+
+
+FIRST_ROW, LAST_ROW = 12, 65
+MAX_CLAIMS = LAST_ROW - FIRST_ROW + 1
+RECEIPTS_NOTE = "In 'Receipt' tab"
+
+
+def write_claims(template_path, output_path, items: list[tuple[Claim, str | os.PathLike]],
+                 header: ClaimHeader | None = None) -> Path:
+    """Fills a copy of the template with the claim and puts it at `output_path`.
+
+    The copy is filled under a temporary name in the output folder and moved into place at the
+    end, so a failure leaves no partial file and keeps an earlier file of that name.
+    """
+    if not items:
+        raise ValueError("write_claims needs at least one (Claim, receipt_image_path) item")
+    if len(items) > MAX_CLAIMS:
+        raise ValueError(
+            f"{len(items)} claims exceed the template's data range (rows {FIRST_ROW}-{LAST_ROW}, {MAX_CLAIMS} max)")
+    header = header or ClaimHeader.from_first_claim(items[0][0])
+    claims = [claim for claim, _ in items]
+    output_path = Path(output_path)
+    descriptor, temporary = tempfile.mkstemp(dir=output_path.parent, prefix=".claim-", suffix=".xlsx")
+    os.close(descriptor)
+    try:
+        shutil.copyfile(template_path, temporary)
+        workbook = load_workbook(temporary)
+        _fill_expenses(workbook["Expenses"], header, claims)
+        if "Expenses_for_Glints" in workbook.sheetnames:
+            _fill_header(workbook["Expenses_for_Glints"], header)
+        workbook.save(temporary)
+        os.replace(temporary, output_path)
+    except BaseException:
+        Path(temporary).unlink(missing_ok=True)
+        raise
+    return output_path
+
+
+def write_claim(template_path, output_path, claim: Claim, receipt_image_path,
+                header: ClaimHeader | None = None) -> Path:
+    """A claim of one receipt."""
+    return write_claims(template_path, output_path, [(claim, receipt_image_path)], header)
+
+
+def _fill_header(ws, header: ClaimHeader) -> None:
+    """The steps both data sheets share: empty data rows, the header cells and the sign-off block."""
+    for row in ws.iter_rows(min_row=FIRST_ROW, max_row=LAST_ROW, max_col=ws.max_column):
+        for cell in row:
+            cell.value = None
+    ws["D2"] = header.employee_name
+    ws["D3"] = header.payout_currency
+    ws["D4"] = calendar.month_name[header.claim_month]
+    ws["D5"] = header.office
+    ws["D6"] = RECEIPTS_NOTE
+    if header.validated_by is not None:
+        ws["C68"] = header.validated_by or None
+    if header.business_director:
+        ws["B75"] = header.business_director
+    if header.director:
+        ws["D75"] = header.director
+
+
+def _shared_values(number: int, claim: Claim) -> list:
+    """Columns A to F, the same on both data sheets."""
+    return [number, claim.receipt_date, claim.description, claim.country_of_booking or None,
+            convert.code(claim.actual_currency), claim.amount_actual]
+
+
+def _write_row(ws, row: int, values: list) -> None:
+    for column, value in enumerate(values, start=1):
+        ws.cell(row=row, column=column, value=value)
+
+
+def _fill_expenses(ws, header: ClaimHeader, claims: list[Claim]) -> None:
+    _fill_header(ws, header)
+    for row, claim in enumerate(claims, start=FIRST_ROW):
+        _write_row(ws, row, [
+            *_shared_values(row - FIRST_ROW + 1, claim),
+            f'=IF(E{row}="","",F{row}/INDEX($I$2:$I$9,MATCH(E{row},$H$2:$H$9,0)))',
+            claim.category, claim.client or None, claim.project or None, claim.project_code or None,
+            claim.chargeable or None, claim.chargeable_other_entity or None, claim.remarks or None])

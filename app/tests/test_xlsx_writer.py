@@ -1,10 +1,17 @@
 """The claim writer: a copy of the template with the header, the rate table and one row per receipt."""
-from datetime import date
+from datetime import date, datetime
 
 import pytest
+from openpyxl import load_workbook
+from PIL import Image as PILImage
 
 import lists
+import xlsx_writer
 from xlsx_writer import Claim, ClaimHeader
+
+TEMPLATE = lists.TEMPLATE_PATH
+HEADER = ClaimHeader("Alex Tan", "ID", 2026, 9)
+DATA_SHEETS = ("Expenses", "Expenses_for_Glints")
 
 
 def claim(**fields):
@@ -48,3 +55,118 @@ def test_header_from_first_claim_takes_employee_office_target_and_month():
     header = ClaimHeader.from_first_claim(claim())
     assert (header.employee_name, header.office, header.claim_year, header.claim_month, header.target_currency,
             header.payout_currency) == ("Alex Tan", "ID", 2026, 9, "SGD", "IDR")
+
+
+@pytest.fixture
+def jpeg(tmp_path):
+    path = tmp_path / "receipt.jpg"
+    PILImage.new("RGB", (40, 60), "white").save(path, "JPEG")
+    return path
+
+
+def alex_items(jpeg):
+    transport = claim(client="Client A", project="Project A", project_code="PRJ-0001",
+                      chargeable="Yes to client", remarks="KLIA Ekspres: single trip")
+    meals = claim(receipt_date=date(2026, 10, 2), description="Meals", actual_currency="IDR",
+                  amount_actual=44000, category="Coffee")
+    return [(transport, jpeg), (meals, jpeg)]
+
+
+def sgd_claim(**fields):
+    return claim(office="SG", actual_currency="SGD", amount_actual=1.0, category="Coffee", **fields)
+
+
+def changed_template(tmp_path, change):
+    """A copy of the template after `change(workbook)`, as a used or older template."""
+    workbook = load_workbook(TEMPLATE)
+    change(workbook)
+    path = tmp_path / "template.xlsx"
+    workbook.save(path)
+    return path
+
+
+def test_header_cells_and_first_rows_on_both_sheets(tmp_path, jpeg):
+    out = xlsx_writer.write_claims(TEMPLATE, tmp_path / "out.xlsx", alex_items(jpeg), HEADER)
+    assert out == tmp_path / "out.xlsx"
+    wb = load_workbook(out)
+    for name in DATA_SHEETS:
+        assert [wb[name][f"D{r}"].value for r in range(2, 7)] == [
+            "Alex Tan", "IDR", "September", "ID", "In 'Receipt' tab"]
+    ws = wb["Expenses"]
+    assert [ws["A12"].value, ws["A13"].value] == [1, 2]
+    assert ws["B12"].value == datetime(2026, 9, 30)
+    assert [ws[f"{c}12"].value for c in "CEFHIJKLN"] == [
+        "Transport", "MYR", 55.0, "Taxi", "Client A", "Project A", "PRJ-0001", "Yes to client",
+        "KLIA Ekspres: single trip"]
+    assert ws["G12"].value == '=IF(E12="","",F12/INDEX($I$2:$I$9,MATCH(E12,$H$2:$H$9,0)))'
+    assert ws["G13"].value == '=IF(E13="","",F13/INDEX($I$2:$I$9,MATCH(E13,$H$2:$H$9,0)))'
+
+
+def test_sign_off_names_on_both_sheets(tmp_path, jpeg):
+    def sign_off(template, **names):
+        header = ClaimHeader("Alex Tan", "SG", 2026, 9, **names)
+        wb = load_workbook(xlsx_writer.write_claims(template, tmp_path / "out.xlsx", [(sgd_claim(), jpeg)], header))
+        return [[wb[name][cell].value for cell in ("C68", "B75", "D75")] for name in DATA_SHEETS]
+
+    assert sign_off(TEMPLATE, validated_by="Sam Lee", business_director="Jo Lim", director="Kim Park") == [
+        ["Sam Lee", "Jo Lim", "Kim Park"]] * 2
+
+    def pat_validates(workbook):
+        for name in DATA_SHEETS:
+            workbook[name]["C68"] = "Pat Doe"
+
+    used = changed_template(tmp_path, pat_validates)
+    kept = ["Pat Doe", "Business Director or Leader Name", None]
+    assert sign_off(used) == [kept] * 2
+    assert sign_off(used, validated_by="", business_director="", director="") == [[None, *kept[1:]]] * 2
+
+
+def test_rows_14_to_65_stay_empty_and_the_template_is_unchanged(tmp_path, jpeg):
+    before = TEMPLATE.read_bytes()
+    wb = load_workbook(xlsx_writer.write_claims(TEMPLATE, tmp_path / "out.xlsx", alex_items(jpeg), HEADER))
+    for name in DATA_SHEETS:
+        assert [cell.coordinate for row in wb[name].iter_rows(min_row=14, max_row=65) for cell in row
+                if cell.value is not None] == []
+    assert wb.sheetnames == ["Expenses", "Expenses_for_Glints", "Receipt", "Lists"]
+    assert TEMPLATE.read_bytes() == before
+
+
+def test_rows_of_a_used_template_are_cleared(tmp_path, jpeg):
+    def old_rows(workbook):
+        workbook["Expenses"]["C30"] = "old row"
+        workbook["Expenses_for_Glints"]["O40"] = "old"
+
+    used = changed_template(tmp_path, old_rows)
+    wb = load_workbook(xlsx_writer.write_claims(used, tmp_path / "out.xlsx", [(sgd_claim(), jpeg)]))
+    assert (wb["Expenses"]["C30"].value, wb["Expenses_for_Glints"]["O40"].value) == (None, None)
+
+
+def test_write_claims_refuses_no_items_and_more_than_54(tmp_path, jpeg):
+    out = tmp_path / "out.xlsx"
+    with pytest.raises(ValueError) as error:
+        xlsx_writer.write_claims(TEMPLATE, out, [])
+    assert str(error.value) == "write_claims needs at least one (Claim, receipt_image_path) item"
+    with pytest.raises(ValueError) as error:
+        xlsx_writer.write_claims(TEMPLATE, out, [(sgd_claim(), jpeg)] * 55)
+    assert str(error.value) == "55 claims exceed the template's data range (rows 12-65, 54 max)"
+    assert not out.exists()
+
+
+def test_a_failed_write_leaves_no_temp_file_and_keeps_the_earlier_file(tmp_path, jpeg, monkeypatch):
+    out = tmp_path / "out.xlsx"
+    out.write_bytes(b"earlier claim")
+
+    def failing_load(path):
+        raise RuntimeError("stubbed load failure")
+
+    monkeypatch.setattr(xlsx_writer, "load_workbook", failing_load)
+    with pytest.raises(RuntimeError, match="stubbed load failure"):
+        xlsx_writer.write_claims(TEMPLATE, out, [(sgd_claim(), jpeg)])
+    assert out.read_bytes() == b"earlier claim"
+    assert list(tmp_path.glob(".claim-*")) == []
+
+
+def test_write_claim_writes_one_row(tmp_path, jpeg):
+    out = xlsx_writer.write_claim(TEMPLATE, tmp_path / "out.xlsx", claim(), jpeg)
+    ws = load_workbook(out)["Expenses"]
+    assert (ws["A12"].value, ws["C12"].value, ws["A13"].value) == (1, "Transport", None)
