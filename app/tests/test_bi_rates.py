@@ -255,3 +255,8 @@ def test_apply_rule_refuses_an_unknown_rule(monkeypatch):
     monkeypatch.setattr(bi_rates, "RATE_RULE", "median")
     with pytest.raises(ValueError):
         bi_rates.apply_rule({date(2026, 9, 1): 1.0})
+
+
+def test_a_fetched_series_is_returned_oldest_first(bi_cache, stub_fetch, december_2026):
+    stub_fetch({date(2026, 9, 2): 13999.39, date(2026, 9, 1): 14016.61})
+    assert list(bi_rates.daily_sell_rates("SGD", 2026, 9)) == [date(2026, 9, 1), date(2026, 9, 2)]
