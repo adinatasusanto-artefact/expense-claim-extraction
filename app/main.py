@@ -15,6 +15,7 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 
+import bi_rates
 import lists
 import pdf_pages
 import vision
@@ -118,3 +119,25 @@ def receipt_image(receipt_id: str) -> FileResponse:
         if matches:
             return FileResponse(matches[0])
     raise HTTPException(status_code=404, detail="No stored image for this receipt; upload it again.")
+
+
+@app.get("/api/rates")
+def rates(currency: str, year: int, month: int) -> dict:
+    """The claim month's Sell rate. A plain def: Playwright's sync API cannot run in the event loop."""
+    body = {"year": year, "month": month, "basis": bi_rates.RATE_RULE_TEXT[bi_rates.RATE_RULE],
+            "rule": bi_rates.RATE_RULE}
+    if currency.strip().upper() == "IDR":
+        return {"currency": "IDR", "sell_rate_idr": 1.0, "days": None, **body}
+    try:
+        code = bi_rates.normalize_currency(currency)
+    except bi_rates.UnsupportedCurrency as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    try:
+        daily = bi_rates.daily_sell_rates(code, year, month)
+        rate = bi_rates.apply_rule(daily)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Could not read Bank Indonesia's {currency} rate for {year:04d}-{month:02d}: {exc}",
+        ) from exc
+    return {"currency": code, "sell_rate_idr": rate, "days": len(daily), **body}
