@@ -1221,6 +1221,61 @@ function claimRequest() {
   };
 }
 
+// True while a claim file is being built. renderAll() keeps the button busy until it is false again.
+let building = false;
+
+// Saves the blob under the name through a link that is never shown.
+function saveFile(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const link = el('a', { href: url, download: name });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+async function downloadClaim() {
+  if (building) return;
+  const employee = $('employee_name');
+  if (!employee.value.trim()) {
+    employee.setAttribute('aria-invalid', 'true');
+    employee.focus();
+    setStatus('Add your name in the header before downloading.', 'bad');
+    return;
+  }
+  if (!currentClaimMonth()) {
+    setStatus('Add the receipt dates first: the claim month comes from them.', 'bad');
+    return;
+  }
+  building = true;
+  render();
+  setStatus('Building the claim file for ' + state.rows.length + ' receipt(s)…', '', el('progress'));
+  try {
+    const response = await fetch('/api/claims', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(claimRequest()),
+    });
+    if (response.status === 200) {
+      const name = downloadName(response.headers.get('Content-Disposition'));
+      saveFile(await response.blob(), name);
+      setStatus('Downloaded ' + name + '. The claim stays here if you need to change something and download again.');
+    } else {
+      const data = await response.json().catch(() => ({}));
+      setStatus("Couldn't build the claim file: " + (typeof data.detail === 'string' ? data.detail : response.statusText),
+        'bad');
+    }
+  } catch (err) {
+    setStatus("Couldn't build the claim file: " + err.message, 'bad');
+  } finally {
+    building = false;
+    render();
+    // A disabled button gives up the focus; it returns unless the user has moved on.
+    const active = document.activeElement;
+    if (active === $('downloadBtn') || active === document.body) $('downloadBtn').focus();
+  }
+}
+
 function downloadState() {
   const count = state.rows.length;
   if (!count) return { disabled: true, label: 'Download claim' };
@@ -1255,8 +1310,10 @@ function renderAll() {
   $('acceptAllBtn').hidden = !ready;
   $('acceptAllBtn').textContent = 'Accept ' + ready + ' unflagged';
   const download = downloadState();
-  $('downloadBtn').disabled = download.disabled;
-  $('downloadLabel').textContent = download.label;
+  $('downloadBtn').disabled = building || download.disabled;
+  $('downloadLabel').textContent = building ? 'Building claim…' : download.label;
+  if (building) $('downloadBtn').setAttribute('aria-busy', 'true');
+  else $('downloadBtn').removeAttribute('aria-busy');
   if (state.liveStatus) {
     const status = queueStatus();
     writeStatus(status.text, status.kind, status.extra);
@@ -1270,7 +1327,11 @@ $('office').addEventListener('change', () => {
   render();
 });
 $('payout_currency').addEventListener('change', render);
-$('employee_name').addEventListener('input', render);
+$('employee_name').addEventListener('input', () => {
+  $('employee_name').removeAttribute('aria-invalid');
+  render();
+});
+$('downloadBtn').addEventListener('click', downloadClaim);
 $('chargeable').addEventListener('change', showOtherEntity);
 $('business_director').addEventListener('input', showSignOff);
 $('director').addEventListener('input', showSignOff);

@@ -131,6 +131,11 @@ class Tab:
             return self.release(a["regex"])
         if op == "blocked":
             return list(self.blocked)
+        if op == "download":
+            with page.expect_download() as info:
+                page.click(a["sel"])
+            with open(info.value.path(), "rb") as saved:
+                return {"name": info.value.suggested_filename, "data": base64.b64encode(saved.read()).decode("ascii")}
         raise ValueError(f"unknown command '{op}'")
 
 
