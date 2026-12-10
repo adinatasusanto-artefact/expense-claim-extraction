@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import calendar
+import json
 from datetime import date, datetime
+from pathlib import Path
 
 SUPPORTED_CURRENCIES = {
     "AED", "AUD", "BND", "CAD", "CHF", "CNH", "CNY", "DKK", "EUR", "GBP",
@@ -11,6 +13,15 @@ SUPPORTED_CURRENCIES = {
 }
 ALIASES = {"RM": "MYR"}        # the template's currency dropdown offers RM
 QUOTE_UNITS = {"JPY": 100}     # Bank Indonesia quotes JPY per 100 yen
+RATE_RULE = "max"
+RATE_RULE_TEXT = {
+    "max": "Bank Indonesia Kurs Transaksi, Sell, highest daily rate in the claim month",
+    "avg": "Bank Indonesia Kurs Transaksi, Sell, average of the claim month's daily rates",
+}
+
+# Closed months only, as {"<CODE>:<YYYY-MM>": {"<YYYY-MM-DD>": rate}}. Tests point this elsewhere.
+CACHE_PATH: Path = Path(__file__).parent / ".bi_daily_cache.json"
+_MEMORY_CACHE: dict[str, dict[date, float]] = {}
 
 SOURCE_URL = "https://www.bi.go.id/en/statistik/informasi-kurs/transaksi-bi/Default.aspx"
 _WEB_PART = "#ctl00_ctl51_g_77b72e89_2f08_4fc3_9f8f_abc02ffe7737_ctl00_"
@@ -94,3 +105,77 @@ def fetch_daily_sell_rates(currency: str, year: int, month: int, headless: bool 
         finally:
             browser.close()
     return parse_chart_data(_require_sell_chart(data, currency, year, month), currency)
+
+
+def clear_memory_cache() -> None:
+    _MEMORY_CACHE.clear()
+
+
+def today() -> date:
+    """The module's only clock read."""
+    return date.today()
+
+
+def _read_disk() -> dict:
+    try:
+        stored = json.loads(CACHE_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return stored if isinstance(stored, dict) else {}
+
+
+def _disk_series(disk_key: str) -> dict[date, float]:
+    try:
+        rates = {date.fromisoformat(day): float(rate) for day, rate in _read_disk()[disk_key].items()}
+    except (KeyError, AttributeError, TypeError, ValueError):
+        return {}
+    return dict(sorted(rates.items()))
+
+
+def _write_disk(disk_key: str, rates: dict[date, float]) -> None:
+    stored = _read_disk()
+    stored[disk_key] = {day.isoformat(): rate for day, rate in rates.items()}
+    try:
+        CACHE_PATH.write_text(json.dumps(stored, indent=2, sort_keys=True), encoding="utf-8")
+    except OSError:
+        pass  # the cache only saves a later fetch; the series is still returned
+
+
+def daily_sell_rates(currency: str, year: int, month: int, headless: bool = False) -> dict[date, float]:
+    """Every published day of the month, oldest first.
+
+    A closed month is kept in memory and on disk. The running month gains a rate every working
+    day, so it is kept in memory for the day only and never touches the disk.
+    """
+    code = normalize_currency(currency)
+    current = today()
+    disk_key = f"{code}:{year:04d}-{month:02d}"
+    closed = (year, month) < (current.year, current.month)
+    memory_key = f"daily:{disk_key}" if closed else f"daily:{disk_key}@{current.isoformat()}"
+
+    rates = _MEMORY_CACHE.get(memory_key)
+    if not rates and closed:
+        rates = _disk_series(disk_key)
+    if not rates:
+        rates = fetch_daily_sell_rates(code, year, month, headless=headless)
+        if not rates:
+            raise RuntimeError(f"Bank Indonesia published no {code} rate for {year:04d}-{month:02d}.")
+        rates = dict(sorted(rates.items()))
+        if closed:
+            _write_disk(disk_key, rates)
+    _MEMORY_CACHE[memory_key] = rates
+    return dict(rates)
+
+
+def apply_rule(rates: dict[date, float]) -> float:
+    values = list(rates.values())
+    if RATE_RULE == "max":
+        return max(values)
+    if RATE_RULE == "avg":
+        return sum(values) / len(values)
+    raise ValueError(f"Unknown rate rule '{RATE_RULE}'.")
+
+
+def monthly_sell_rate(currency: str, year: int, month: int) -> float:
+    """The claim month's rate, in IDR per 1 unit of the currency."""
+    return apply_rule(daily_sell_rates(currency, year, month))

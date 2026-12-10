@@ -30,3 +30,4 @@ def _no_bank_indonesia(monkeypatch):
         raise AssertionError("a test tried to reach Bank Indonesia")
 
     monkeypatch.setattr(bi_rates, "fetch_daily_sell_rates", no_bank_indonesia)
+    bi_rates.clear_memory_cache()
