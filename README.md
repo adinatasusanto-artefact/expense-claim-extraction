@@ -7,7 +7,7 @@ The finished app takes a month of receipt photos, reads each one with Gemini, co
 ## What the skeleton does today
 
 - Runs on http://127.0.0.1:8000/ with one command.
-- Shows the claim screen (RCP-3): a claim header, a review table that flags receipts needing a look, and a rate slip with the Bank Indonesia rates and the total in SGD. The Download button is wired in RCP-4.
+- Shows the claim screen (RCP-3): a claim header, a review table that flags receipts needing a look, and a rate slip with the Bank Indonesia rates and the total in SGD. Download builds the Excel claim file with every receipt's picture (RCP-4).
 - Sends each image to Gemini (`gemini-3.5-flash`) and shows vendor, date, currency, amount and remarks.
 - Ships 21 passing tests, a blank claim template and five synthetic sample receipts.
 
@@ -48,10 +48,12 @@ GEMINI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
 
 | Path | What it holds |
 |---|---|
-| `app/main.py` | FastAPI app: `GET /`, `GET /api/health`, `GET /api/categories`, `GET /api/countries`, `GET /api/chargeable-options`, `GET /api/lists`, `POST /api/extract`, `GET /api/receipts/{id}/image` |
+| `app/main.py` | FastAPI app: `GET /`, `GET /api/health`, `GET /api/categories`, `GET /api/countries`, `GET /api/chargeable-options`, `GET /api/lists`, `POST /api/extract`, `GET /api/receipts/{id}/image`, `POST /api/claims`, `POST /api/claim` |
 | `app/vision.py` | the Gemini call and the parser for its answer |
 | `app/lists.py` | the template's dropdown lists: fixed categories, countries, Chargeable options and office currencies, plus clients, projects and Validated by read from the template |
 | `app/pdf_pages.py` | renders the first 3 pages of a PDF receipt as images with pypdfium2 |
+| `app/xlsx_writer.py` | writes the claim file: a copy of the template with the header, the rate table, one row per receipt on Expenses and Expenses_for_Glints, and each receipt's picture on the Receipt sheet; see ADR 0004 |
+| `app/outputs/` | the claim files the app built, one per download name; git-ignored and never cleaned |
 | `app/static/index.html` | the page |
 | `app/tests/` | pytest suite; the Gemini call is stubbed and any network call fails the test |
 | `app/tests/page/` | page tests: pytest serves the app on 127.0.0.1 with Gemini and Bank Indonesia stubbed and drives headless Google Chrome (or Playwright's Chromium: `app/.venv/bin/python3 -m playwright install chromium`); see ADR 0003 |

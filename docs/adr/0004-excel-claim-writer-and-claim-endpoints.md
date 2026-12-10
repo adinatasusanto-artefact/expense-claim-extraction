@@ -1,0 +1,25 @@
+# 0004. Excel claim writer and claim endpoints: a flat module, float cells, files replaced under a lock
+
+Status: accepted 2026-12-10
+
+Context:
+The app's product is one Excel claim file in the company's template, ready to sign, with each receipt's picture on the Receipt sheet (ticket RCP-4, story RCPAS-4). The ticket fixes the data types, signatures, cells, formulas, texts and the order of the HTTP checks. The repository predates `docs/conventions/code-standard.md` (mode `report`). It has flat modules in `app/` (ADR 0001, ADR 0002), routes under `/api/`, FastAPI errors with a string `detail`, no `contracts/`, no logging, and unrounded float rates, with rounding left to the claim file (ADR 0002). `app/uploads/` holds only images (ADR 0001). The new routes save claim files in `app/outputs/`, which request threads share, and two claims for the same employee, month and receipt count get the same file name. openpyxl and Pillow are already pinned.
+
+Decision:
+1. One flat module, `app/xlsx_writer.py`, holds `Claim`, `ClaimHeader`, `write_claims`, `write_claim` and `_fit_image_to_cell`. It imports `convert`, `lists`, openpyxl and the standard library. It never imports `main`, FastAPI, `vision`, `pdf_pages` or Playwright. `main` imports `xlsx_writer` and calls it through the module. No dependency is added.
+2. Rates enter the file only through the rate table `Expenses!H2:I9`. The writer calls `convert.rate_per_target` at call time with the claim header's year and month. It writes the integer 1 for the target currency without a call, and finishes every lookup before it writes a file. Tests replace `bi_rates.monthly_sell_rate` or `convert.rate_per_target`. The ticket's signatures gain no lookup parameter.
+3. Numbers stay floats, as ADR 0002 decided. Rate cells hold the unrounded value of `rate_per_target`, with the format `#,##0.0000`. Amounts in the target and payout currencies are Excel formulas, and row 66 keeps the template's totals, so Python rounds nothing and uses no `Decimal`. An xlsx number is an IEEE 754 double, so a `Decimal` would not change the file. This departs from the code standard's money rule, and no person has reviewed it yet.
+4. `app/outputs/` is a new data store. It is git-ignored, created at import and never cleaned. The writer copies the template to a temporary `.xlsx` file in the output folder, fills and saves it, then moves it into place with `os.replace`. It deletes the temporary file on any failure, and it only reads the template. The routes hold one `threading.Lock` (`main._OUTPUTS_LOCK`) while they write the file and read its bytes back. They answer with those bytes and never stream the shared path.
+5. HTTP. `POST /api/claims` (the whole claim) and `POST /api/claim` (one receipt) are plain `def` handlers. They share one stored-image lookup with `GET /api/receipts/{receipt_id}/image`: the id must match `[A-Za-z0-9-]{1,64}` in full, and the file is the first match, in sorted order, of `<receipt_id>.*` in `app/uploads/`. A `ValueError` raised while building `ClaimHeader` or `Claim` answers 422 with its text. Any failure of the writer, `bi_rates.UnsupportedCurrency` included, answers 500 `Could not build the claim file: <error>`. Errors stay `HTTPException` with a string `detail` under `/api/`. As in ADR 0002, there is no `application/problem+json`, no `/api/v1`, no `contracts/` entry and no logging.
+6. The download name follows the ticket: `<employee name with spaces as hyphens>-<YYYY-MM>-<N>receipts.xlsx`, and for one receipt `<employee name>-<YYYY-MM>-<first 8 characters of the receipt id>.xlsx`. The characters `/` and `\` and control characters in the employee name also become hyphens, so the file never leaves `app/outputs/`. `Content-Disposition` is built the way Starlette's `FileResponse` builds it: `filename="..."` for a plain name, `filename*=utf-8''...` otherwise.
+Rejected: `FileResponse` on the saved path, because it reads the shared file after the handler returns, when another request may already have replaced it.
+Rejected: a unique file name per request, because the ticket fixes the saved name.
+
+Consequences:
+- Claim files are built one at a time. A build that misses the rate cache waits for a live Bank Indonesia read, and other downloads wait behind it. This suits the single-user local app.
+- When two claims get the same name, the last one stays on disk, and each response still carries its own file.
+- `app/outputs/` grows with every download, and its file names carry employee names. Removing old files is a separate story.
+- A receipt in INR, an unreadable image or more than 54 receipts answer 500 with the error text, which can contain a server path.
+- Excel computes the amount and total formulas when it opens the file. openpyxl does not, so tests check the formula texts and compute the expected totals from the cells.
+- The rate slip and the claim file both sum unrounded values, so their totals agree.
+- A move to `Decimal`, problem+json, `/api/v1` or the standard's module layout needs its own ADR.
