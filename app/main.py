@@ -23,8 +23,10 @@ import vision
 APP_DIR = Path(__file__).parent
 UPLOADS_DIR = APP_DIR / "uploads"
 UPLOADS_DIR.mkdir(exist_ok=True)
+OUTPUTS_DIR = APP_DIR / "outputs"
+OUTPUTS_DIR.mkdir(exist_ok=True)
 
-_RECEIPT_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+_RECEIPT_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
 
 app = FastAPI(title="Expense claim extraction")
 # Requests whose Host is another machine are refused, which stops DNS-rebinding pages
@@ -97,13 +99,20 @@ async def extract(file: UploadFile = File(...)) -> dict:
             "rendered_from_pdf": pages_read is not None, "pdf_pages_read": pages_read}
 
 
+def _stored_image(receipt_id: str) -> Path | None:
+    """The stored upload of a receipt, or None. Only ids of letters, digits and hyphens reach the glob."""
+    if not _RECEIPT_ID.fullmatch(receipt_id):
+        return None
+    matches = sorted(UPLOADS_DIR.glob(f"{receipt_id}.*"))
+    return matches[0] if matches else None
+
+
 @app.get("/api/receipts/{receipt_id}/image")
 def receipt_image(receipt_id: str) -> FileResponse:
-    """The stored receipt image. An id that is no UUID finds nothing."""
-    if _RECEIPT_ID.match(receipt_id):
-        matches = sorted(UPLOADS_DIR.glob(f"{receipt_id}.*"))
-        if matches:
-            return FileResponse(matches[0])
+    """The stored receipt image. An id with other characters finds nothing."""
+    stored = _stored_image(receipt_id)
+    if stored:
+        return FileResponse(stored)
     raise HTTPException(status_code=404, detail="No stored image for this receipt; upload it again.")
 
 
