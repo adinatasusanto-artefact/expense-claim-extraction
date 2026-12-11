@@ -6,11 +6,21 @@ totals in row 66 are Excel formulas).
 """
 from __future__ import annotations
 
+import calendar
+import shutil
 from dataclasses import dataclass
 from datetime import date
+from pathlib import Path
+
+import openpyxl
 
 import convert
 import lists
+
+FIRST_ROW = 12
+LAST_ROW = 65
+MAX_ITEMS = LAST_ROW - FIRST_ROW + 1
+GLINTS = "Expenses_for_Glints"
 
 
 @dataclass
@@ -63,3 +73,83 @@ class ClaimHeader:
     def from_first_claim(cls, claim: Claim) -> "ClaimHeader":
         return cls(claim.employee_name, claim.office, claim.receipt_date.year, claim.receipt_date.month,
                    target_currency=claim.target_currency)
+
+
+def _text(value):
+    return value if value not in ("", None) else None
+
+
+def _clear_rows(ws) -> None:
+    for row in ws.iter_rows(min_row=FIRST_ROW, max_row=LAST_ROW, min_col=1, max_col=ws.max_column):
+        for cell in row:
+            cell.value = None
+
+
+def _fill_header(ws, header: ClaimHeader) -> None:
+    ws["D2"] = header.employee_name
+    ws["D3"] = header.payout_currency
+    ws["D4"] = calendar.month_name[header.claim_month]
+    ws["D5"] = header.office
+    ws["D6"] = "In 'Receipt' tab"
+    if header.validated_by is not None:
+        ws["C68"] = _text(header.validated_by)
+    if header.business_director:
+        ws["B75"] = header.business_director
+    if header.director:
+        ws["D75"] = header.director
+    ws["G11"] = f"Amount in {header.target_currency}"
+    ws["G67"] = f"Total {header.target_currency}"
+
+
+def _fill_expenses(ws, items) -> None:
+    for i, (claim, _image) in enumerate(items):
+        row = FIRST_ROW + i
+        values = [i + 1, claim.receipt_date, claim.description, _text(claim.country_of_booking),
+                  convert.code(claim.actual_currency), claim.amount_actual,
+                  f'=IF(E{row}="","",F{row}/INDEX($I$2:$I$9,MATCH(E{row},$H$2:$H$9,0)))',
+                  claim.category, _text(claim.client), _text(claim.project), _text(claim.project_code),
+                  _text(claim.chargeable), _text(claim.chargeable_other_entity), _text(claim.remarks)]
+        for column, value in enumerate(values, start=1):
+            ws.cell(row, column).value = value
+
+
+def _fill_glints(ws, items, header: ClaimHeader) -> None:
+    ws["H11"] = f"Amount in {header.payout_currency}"
+    ws["H67"] = f"Total {header.payout_currency}"
+    for i, (claim, _image) in enumerate(items):
+        row = FIRST_ROW + i
+        values = [i + 1, claim.receipt_date, claim.description, _text(claim.country_of_booking),
+                  convert.code(claim.actual_currency), claim.amount_actual,
+                  f'=IF(E{row}="","",F{row}/INDEX(Expenses!$I$2:$I$9,MATCH(E{row},Expenses!$H$2:$H$9,0)))',
+                  f'=IF(G{row}="","",G{row}*INDEX(Expenses!$I$2:$I$9,'
+                  f'MATCH("{header.payout_currency}",Expenses!$H$2:$H$9,0)))',
+                  _text(claim.client), _text(claim.client), _text(claim.project), _text(claim.project_code),
+                  _text(claim.chargeable), _text(claim.chargeable_other_entity), _text(claim.remarks)]
+        for column, value in enumerate(values, start=1):
+            ws.cell(row, column).value = value
+
+
+def write_claims(template_path, output_path, items, header: ClaimHeader | None = None) -> Path:
+    """Fill a copy of the template with one row per (Claim, receipt_image_path) item."""
+    if not items:
+        raise ValueError("write_claims needs at least one (Claim, receipt_image_path) item")
+    if len(items) > MAX_ITEMS:
+        raise ValueError(f"{len(items)} claims exceed the template's data range (rows {FIRST_ROW}-{LAST_ROW}, "
+                         f"{MAX_ITEMS} max)")
+    header = header or ClaimHeader.from_first_claim(items[0][0])
+    output_path = Path(output_path)
+    shutil.copyfile(template_path, output_path)
+    workbook = openpyxl.load_workbook(output_path)
+    sheets = [workbook["Expenses"]] + ([workbook[GLINTS]] if GLINTS in workbook.sheetnames else [])
+    for ws in sheets:
+        _clear_rows(ws)
+        _fill_header(ws, header)
+    _fill_expenses(workbook["Expenses"], items)
+    if GLINTS in workbook.sheetnames:
+        _fill_glints(workbook[GLINTS], items, header)
+    workbook.save(output_path)
+    return output_path
+
+
+def write_claim(template_path, output_path, claim: Claim, receipt_image_path, header: ClaimHeader | None = None) -> Path:
+    return write_claims(template_path, output_path, [(claim, receipt_image_path)], header)
