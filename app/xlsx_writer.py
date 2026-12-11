@@ -85,6 +85,13 @@ def _text(value):
     return value if value not in ("", None) else None
 
 
+def _put(cell, value, formula: bool = False) -> None:
+    """Set a cell. Text from the user or the model that starts with "=" is stored as text, never as a formula."""
+    cell.value = value
+    if not formula and isinstance(value, str) and value.startswith("="):
+        cell.data_type = "s"
+
+
 def _clear_rows(ws) -> None:
     for row in ws.iter_rows(min_row=FIRST_ROW, max_row=LAST_ROW, min_col=1, max_col=ws.max_column):
         for cell in row:
@@ -92,19 +99,19 @@ def _clear_rows(ws) -> None:
 
 
 def _fill_header(ws, header: ClaimHeader) -> None:
-    ws["D2"] = header.employee_name
-    ws["D3"] = header.payout_currency
-    ws["D4"] = calendar.month_name[header.claim_month]
-    ws["D5"] = header.office
-    ws["D6"] = "In 'Receipt' tab"
+    _put(ws["D2"], header.employee_name)
+    _put(ws["D3"], header.payout_currency)
+    _put(ws["D4"], calendar.month_name[header.claim_month])
+    _put(ws["D5"], header.office)
+    _put(ws["D6"], "In 'Receipt' tab")
     if header.validated_by is not None:
-        ws["C68"] = _text(header.validated_by)
+        _put(ws["C68"], _text(header.validated_by))
     if header.business_director:
-        ws["B75"] = header.business_director
+        _put(ws["B75"], header.business_director)
     if header.director:
-        ws["D75"] = header.director
-    ws["G11"] = f"Amount in {header.target_currency}"
-    ws["G67"] = f"Total {header.target_currency}"
+        _put(ws["D75"], header.director)
+    _put(ws["G11"], f"Amount in {header.target_currency}")
+    _put(ws["G67"], f"Total {header.target_currency}")
 
 
 def _fill_expenses(ws, items) -> None:
@@ -116,12 +123,12 @@ def _fill_expenses(ws, items) -> None:
                   claim.category, _text(claim.client), _text(claim.project), _text(claim.project_code),
                   _text(claim.chargeable), _text(claim.chargeable_other_entity), _text(claim.remarks)]
         for column, value in enumerate(values, start=1):
-            ws.cell(row, column).value = value
+            _put(ws.cell(row, column), value, formula=column == 7)
 
 
 def _fill_glints(ws, items, header: ClaimHeader) -> None:
-    ws["H11"] = f"Amount in {header.payout_currency}"
-    ws["H67"] = f"Total {header.payout_currency}"
+    _put(ws["H11"], f"Amount in {header.payout_currency}")
+    _put(ws["H67"], f"Total {header.payout_currency}")
     for i, (claim, _image) in enumerate(items):
         row = FIRST_ROW + i
         values = [i + 1, claim.receipt_date, claim.description, _text(claim.country_of_booking),
@@ -132,7 +139,7 @@ def _fill_glints(ws, items, header: ClaimHeader) -> None:
                   _text(claim.client), _text(claim.client), _text(claim.project), _text(claim.project_code),
                   _text(claim.chargeable), _text(claim.chargeable_other_entity), _text(claim.remarks)]
         for column, value in enumerate(values, start=1):
-            ws.cell(row, column).value = value
+            _put(ws.cell(row, column), value, formula=column in (7, 8))
 
 
 def _widen_free_text_columns(ws, letters: str) -> None:
@@ -189,8 +196,8 @@ def _fill_rates(ws, rows) -> None:
         ws.cell(row, 8).value = None
         ws.cell(row, 9).value = None
     for row, (currency, rate) in enumerate(rows, start=2):
-        ws.cell(row, 8).value = currency
-        ws.cell(row, 9).value = rate
+        _put(ws.cell(row, 8), currency)
+        _put(ws.cell(row, 9), rate)
         ws.cell(row, 9).number_format = RATE_FORMAT
 
 
