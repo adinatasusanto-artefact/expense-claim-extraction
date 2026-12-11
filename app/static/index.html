@@ -184,6 +184,16 @@
   #slip ::selection { background:rgb(255 255 255 / .24); color:var(--on-brand); }
   * { scrollbar-width:thin; scrollbar-color:var(--line-strong) transparent; }
   #slip * { scrollbar-color:rgb(255 255 255 / .3) transparent; }
+  /* Motion: one authored moment (the line feed), a row fade and the progress sweep */
+  @keyframes line-feed { from { clip-path:inset(0 0 100% 0); transform:translateY(-10px); } to { clip-path:inset(0); transform:none; } }
+  @keyframes row-join { from { opacity:.35; } to { opacity:1; } }
+  @keyframes progress-sweep { from { background-position:-48px 0, 0 0; } to { background-position:120px 0, 0 0; } }
+  #lines li.feed { animation:line-feed .46s var(--ease) both; }
+  tr.receipt.joined { animation:row-join .6s var(--ease) both; }
+  #status progress:indeterminate { animation:progress-sweep 1.1s linear infinite; }
+  @media (prefers-reduced-motion: reduce) {
+    #lines li.feed, tr.receipt.joined, #status progress:indeterminate { animation:none; }
+  }
   @media (max-width:999px) {
     #sheet { overflow-x:auto; }
     table { min-width:860px; }
@@ -698,7 +708,8 @@ function selectWith(emptyText, values, current) {
 }
 
 function buildRow(r) {
-  const tr = el('tr', { className: 'receipt' });
+  const tr = el('tr', { className: 'receipt joined' });
+  tr.addEventListener('animationend', () => tr.classList.remove('joined'));
   tr.dataset.sha256 = r.hash;
   const no = el('td', { className: 'no' });
 
@@ -990,6 +1001,8 @@ function renderTotals(month, converted, flagsMap) {
 }
 
 // The rate slip: heading and one line per receipt.
+// Only a line whose receipt has just arrived animates; a re-render rebuilds every line.
+const fedIds = new Set();
 function renderSlip(month, converted, flagsMap) {
   const receipts = sheet.receipts;
   $('slipMonth').textContent = month ? 'CLAIM · ' + monthName(month).toUpperCase() : 'CLAIM';
@@ -1001,6 +1014,7 @@ function renderSlip(month, converted, flagsMap) {
   $('rates').replaceChildren(...codes.flatMap((code) => rateRow(code, month)));
   $('rates').hidden = codes.length === 0;
   $('ratesEmpty').hidden = codes.length > 0;
+  let arrived = null;
   $('lines').replaceChildren(...receipts.map((r, index) => {
     const conv = converted.get(r);
     const date = /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date.slice(8) + '.' + r.date.slice(5, 7) : 'no date';
@@ -1018,8 +1032,14 @@ function renderSlip(month, converted, flagsMap) {
       el('div', { className: 'orig', text: original }),
     );
     if (conv.state === 'error') li.append(el('div', { className: 'reason', text: 'No Bank Indonesia rate. Remove it or convert by hand.' }));
+    if (!fedIds.has(r.id)) {
+      fedIds.add(r.id);
+      li.classList.add('feed');
+      arrived = li;
+    }
     return li;
   }));
+  if (arrived) arrived.scrollIntoView({ block: 'nearest' });
 }
 
 // RCP-5 part C: the Download button builds the claim file on the server and saves it.

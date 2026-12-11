@@ -148,3 +148,35 @@ def test_accent_and_danger_rules(page):
     for sel, body in rules:
         if "var(--danger)" in body:
             assert re.search(r"error|invalid|block|failed", sel), f"red outside an error rule: {sel}"
+
+
+WATCH = """() => {
+  window.__anim = { lines: [], rows: [] };
+  const note = (list, nodes, selector) => nodes.forEach((n) => {
+    if (n.nodeType === 1 && n.matches(selector)) list.push(getComputedStyle(n).animationName);
+  });
+  new MutationObserver((records) => records.forEach((r) => note(window.__anim.lines, r.addedNodes, 'li')))
+    .observe(document.getElementById('lines'), { childList: true });
+  new MutationObserver((records) => records.forEach((r) => note(window.__anim.rows, r.addedNodes, 'tr.receipt')))
+    .observe(document.getElementById('rows'), { childList: true });
+}"""
+
+
+def watch_two_receipts(page, model):
+    page.evaluate(WATCH)
+    two_receipt_claim(page, model)
+    return page.evaluate("window.__anim")
+
+
+def test_new_line_and_row_animate(page, model):
+    seen = watch_two_receipts(page, model)
+    assert seen["lines"].count("line-feed") == 2, seen
+    assert "row-join" in seen["rows"], seen
+    assert len(seen["lines"]) > 2, "a re-render rebuilds the lines; only the new ones may animate"
+
+
+def test_reduced_motion_shows_no_animation(page, model):
+    page.emulate_media(reduced_motion="reduce")
+    seen = watch_two_receipts(page, model)
+    assert seen["lines"] and set(seen["lines"]) == {"none"}, seen
+    assert seen["rows"] and set(seen["rows"]) == {"none"}, seen
