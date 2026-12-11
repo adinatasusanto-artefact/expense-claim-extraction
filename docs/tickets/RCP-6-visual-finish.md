@@ -70,9 +70,11 @@ Responsive rules:
 
 | Width | Change |
 |---|---|
-| up to 1279px | one column; header and slip are static; the slip sits below the work area, max width 560px; the compact `TOTAL SGD` shows in the table header |
-| up to 860px | the table scrolls sideways inside its panel at a minimum width of 860px; a detail row stacks, photo above, max width 420px; sign-off fields in two columns |
-| up to 560px | page and header padding 16px; Download at full width; header fields stretch with labels at the left; field grids in one column; the drop zone wraps with its button under the text; the total figure stays 40px |
+| up to 1439px | header row one has a column gap of 20px; the claim details and the "Same on every receipt" group have a column gap of 16px; claim-detail inputs are 160px wide, "Same on every receipt" inputs 130px, and the Client and Project inputs 190px |
+| up to 1279px | one column; header and slip are static; the slip sits below the work area, max width 560px; the slip's lines scroll inside it at a height of at most `min(46vh, 520px)`; the compact `TOTAL SGD` shows in the table header |
+| up to 999px | the table scrolls sideways inside its panel at a minimum width of 860px |
+| up to 860px | a detail row stacks, photo above, max width 420px; sign-off fields in two columns |
+| up to 560px | page and header padding 16px; Download at full width; header fields stretch with labels at the left, each input at most 240px wide; field grids in one column; the drop zone wraps with its button under the text; the total figure stays 40px |
 
 ### Depth and shape
 - Panels (sign-off, empty state, table) rest on the counter with `box-shadow: 0 1px 2px rgb(28 31 42 / .08), 0 6px 20px rgb(28 31 42 / .06)`.
@@ -97,7 +99,7 @@ Fields:
 - Focus: the underline becomes 2px ink (`box-shadow: inset 0 -2px 0 var(--ink)`).
 - Invalid: the underline becomes 2px red and a 12px red message sits under the value.
 - Selects: native appearance removed, a 16px ink chevron at the right. Date inputs use an ink calendar icon.
-- Header field: 34px high, radius 6px, 1px border of white at 20% on a fill of white at 8%, `--on-ink` text, a paper-coloured chevron on selects, the label inline at the left.
+- Header field: 34px high, radius 6px, 1px border of white at 20% on a fill of white at 8%, `--on-ink` text, a paper-coloured chevron on selects, the label inline at the left. Inputs are 190px wide in the claim details and 170px in the "Same on every receipt" group; both groups space their fields with gaps of 10px between rows and 20px between columns.
 
 Table:
 - Column header: 12px faded on paper, 36px high, with a `--rule-strong` bottom rule. Rows are split by `--rule` hairlines.
@@ -139,11 +141,16 @@ Other containers:
 - Every control keeps a visible focus mark in ink.
 - No logo and no further brand colour: the band reads `--brand`, the single token to change when a brand colour is supplied.
 
+### Earlier tests
+This ticket may change earlier tests in two ways only:
+- A test that pins an error colour moves to `--red`, `rgb(200, 32, 47)`.
+- The Google Fonts requests (`fonts.googleapis.com`, `fonts.gstatic.com`) are the page's only requests off the local server. Page tests may block them, and a check of blocked requests leaves those two hosts out.
+
 ## Acceptance criteria
 
 1. `getComputedStyle(document.documentElement)` returns the 13 token values of the table above (for example `--red` is `#C8202F` and `--counter` is `#E6E8EB`); the body background computes to `rgb(230, 232, 235)` and the header band to `rgb(28, 31, 42)`.
 2. At a viewport of 1440 by 900 with two receipts, the page has two columns, the slip is between 320 and 380px wide, the header band and the slip stay in view after the page scrolls by 600px, and the total figure computes to `font-size: 40px`, weight 700, colour `rgb(200, 32, 47)` in a Roboto Mono stack.
-3. At a viewport of 1024 by 800 the slip sits below the table with a width of at most 560px, the header scrolls away with the page, and the table header shows the compact `TOTAL SGD` figure; at 480 by 800 the Download button spans the header's content width.
+3. At a viewport of 1366 by 800 a claim-detail input in the header computes to 160px wide. At 1024 by 800 the slip sits below the table with a width of at most 560px, the header scrolls away with the page, and the table header shows the compact `TOTAL SGD` figure. At 900 by 800 the table scrolls sideways inside its panel and the page itself has no sideways scroll. At 480 by 800 the Download button spans the header's content width.
 4. A text search of the page's CSS finds `#C8202F` or `var(--red)` only in rules for the total, errors, invalid fields and the excluded-receipts note; an Amount cell with a blocking flag shows a red underline, and a focused cell shows an ink border.
 5. With `prefers-reduced-motion: reduce` emulated, a new receipt's slip line and table row appear with no animation (`animation-name: none`), and every behaviour criterion of RCP-3 part A to RCP-5 part C still passes.
 
