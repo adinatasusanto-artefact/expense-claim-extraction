@@ -60,3 +60,75 @@ def test_office_currency_maps_each_office_to_its_currency():
 ])
 def test_description_groups_transport_and_meals(category, description):
     assert lists.description_for(category) == description
+
+
+def test_categories_endpoint_returns_the_29_values():
+    response = client.get("/api/categories")
+    assert response.status_code == 200
+    body = response.json()
+    assert body == lists.CATEGORIES
+    assert (body[0], body[13], body[27], body[28]) == ("Supplies", "Meal", "Stationery", "Office equipment")
+    assert len(body[27]) == 10
+
+
+def test_countries_and_chargeable_endpoints_return_their_lists():
+    countries = client.get("/api/countries")
+    chargeable = client.get("/api/chargeable-options")
+    assert countries.status_code == 200
+    assert countries.json() == lists.COUNTRIES_OF_BOOKING
+    assert chargeable.status_code == 200
+    assert chargeable.json() == lists.CHARGEABLE_OPTIONS
+
+
+def test_lists_endpoint_returns_office_currency_and_descriptions():
+    response = client.get("/api/lists")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["office_currency"] == {"ID": "IDR", "MY": "MYR", "SG": "SGD"}
+    assert list(body["descriptions"]) == lists.CATEGORIES
+    assert body["descriptions"]["Taxi"] == "Transport"
+    assert body["descriptions"]["Coffee"] == "Meals"
+    assert body["descriptions"]["Hotel"] == "Hotel"
+    assert body["descriptions"]["Software"] == "Software"
+
+
+def test_clients_and_projects_come_from_the_template():
+    first_client = str(_template_column("Lists", 4, 2, 2)[0]).strip()
+    first_project = str(_template_column("Lists", 5, 2, 2)[0]).strip()
+    body = client.get("/api/lists").json()
+    assert first_client in body["clients"]
+    assert first_project in body["projects"]
+    assert len(set(body["clients"])) == len(body["clients"])
+    assert len(set(body["projects"])) == len(body["projects"])
+    assert body["validated_by"] == ""
+
+
+@pytest.fixture
+def fresh_cache():
+    lists.template_lists.cache_clear()
+    yield
+    lists.template_lists.cache_clear()
+
+
+def test_lists_skip_blank_cells_and_drop_repeats_in_sheet_order(monkeypatch, tmp_path, fresh_cache):
+    wb = Workbook()
+    wb.active.title = "Expenses"
+    wb["Expenses"]["C68"] = " Lead "
+    sheet = wb.create_sheet("Lists")
+    for row, value in enumerate([" Acme ", None, "   ", "Acme", 42], start=2):
+        sheet.cell(row=row, column=4, value=value)
+    sheet["E2"] = "P1"
+    path = tmp_path / "template.xlsx"
+    wb.save(path)
+    monkeypatch.setattr(lists, "TEMPLATE_PATH", path)
+
+    assert lists.template_lists() == {"clients": ["Acme", "42"], "projects": ["P1"], "validated_by": "Lead"}
+
+
+def test_template_is_read_once_and_never_written(fresh_cache):
+    before = (hashlib.sha256(lists.TEMPLATE_PATH.read_bytes()).hexdigest(), lists.TEMPLATE_PATH.stat().st_mtime_ns)
+    first = lists.template_lists()
+    assert lists.template_lists() is first
+    assert client.get("/api/lists").status_code == 200
+    after = (hashlib.sha256(lists.TEMPLATE_PATH.read_bytes()).hexdigest(), lists.TEMPLATE_PATH.stat().st_mtime_ns)
+    assert after == before
