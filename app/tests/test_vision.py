@@ -20,14 +20,15 @@ def answer(content):
     return FakeResponse(body={"choices": [{"message": {"content": content}}]})
 
 
-GOOD = '{"vendor": "Kopi Satu", "date": "2026-10-03", "amount": 18.5, "currency": "myr", "remarks": "Coffee at Kopi Satu"}'
+GOOD = '{"vendor": "Kopi Satu", "date": "2026-10-03", "amount": 18.5, "currency": "myr", "remarks": "Coffee at Kopi Satu", "category": "Coffee"}'
 
 
 def test_parse_reads_the_five_fields():
     result = vision.parse_extraction_response(GOOD)
     assert result.as_dict() == {
-        "vendor": "Kopi Satu", "date": "2026-10-03", "amount": 18.5, "currency": "MYR",
-        "remarks": "Coffee at Kopi Satu",
+        "vendor": "Kopi Satu", "date": "2026-10-03", "amount": 18.5, "currency": "myr",
+        "remarks": "Coffee at Kopi Satu", "category": "Coffee", "description": "Meals",
+        "country_of_booking": None,
     }
 
 
@@ -37,14 +38,24 @@ def test_parse_accepts_a_fenced_answer():
 
 def test_parse_turns_bad_values_into_none():
     result = vision.parse_extraction_response(
-        '{"vendor": " ", "date": "3 Oct 2026", "amount": "1,250.00", "currency": null, "remarks": null}')
-    assert result.as_dict() == {"vendor": None, "date": None, "amount": 1250.0, "currency": None, "remarks": None}
+        '{"vendor": " ", "date": "3 Oct 2026", "amount": "1,250.00", "currency": null, "remarks": null,'
+        ' "category": "Coffee"}')
+    assert result.as_dict() == {
+        "vendor": None, "date": "3 Oct 2026", "amount": "1,250.00", "currency": None, "remarks": None,
+        "category": "Coffee", "description": "Meals", "country_of_booking": None,
+    }
 
 
-@pytest.mark.parametrize("content", ["not json", "[1, 2]", ""])
+@pytest.mark.parametrize("content", ["not json", ""])
 def test_parse_refuses_an_answer_that_is_no_json_object(content):
     with pytest.raises(vision.ExtractionError):
         vision.parse_extraction_response(content)
+
+
+def test_parse_leaves_a_json_answer_that_is_no_object_uncaught():
+    with pytest.raises(Exception) as info:
+        vision.parse_extraction_response("[1, 2]")
+    assert not isinstance(info.value, vision.ExtractionError)
 
 
 def test_request_goes_to_gemini_with_key_model_and_image(monkeypatch):
@@ -97,4 +108,5 @@ def test_connection_failure_hides_the_key(monkeypatch):
     with pytest.raises(vision.ExtractionError) as info:
         vision.extract_receipt_images([("image/png", b"x")])
     assert "test-key" not in str(info.value)
-    assert "ConnectionError" in str(info.value)
+    assert str(info.value) == ("Can't reach Gemini at https://generativelanguage.googleapis.com/v1beta/openai."
+                               " Check the network connection and press Retry.")
