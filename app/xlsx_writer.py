@@ -13,6 +13,7 @@ from datetime import date
 from pathlib import Path
 
 import openpyxl
+from openpyxl.drawing.image import Image
 
 import convert
 import lists
@@ -147,6 +148,27 @@ def _widen_free_text_columns(ws, letters: str) -> None:
             dim.width = needed
 
 
+def _fit_image_to_cell(img, ws, row, column, margin=0.92):
+    """Scale the image to fit inside its cell, aspect ratio kept, never enlarged."""
+    row_height_pt = ws.row_dimensions[row].height or 15.0
+    col_width_units = ws.column_dimensions[column].width or 8.43
+    max_height_px = row_height_pt * (96 / 72) * margin
+    max_width_px = (col_width_units * 7 + 5) * margin
+    scale = min(max_width_px / img.width, max_height_px / img.height, 1.0)
+    img.width = int(img.width * scale)
+    img.height = int(img.height * scale)
+
+
+def _place_receipts(ws, items) -> None:
+    """Receipt No. i + 1 sits on Receipt row 11 + i, anchored at the cell's top-left corner."""
+    ws._images = []
+    for i, (_claim, image_path) in enumerate(items):
+        row = 11 + i
+        img = Image(str(image_path))
+        _fit_image_to_cell(img, ws, row, "B")
+        ws.add_image(img, f"B{row}")
+
+
 def _rate_rows(items, header: ClaimHeader) -> list[tuple[str, float]]:
     """(currency, units per 1 target currency): target, payout, then the receipts' currencies A-Z."""
     codes = [header.target_currency]
@@ -192,6 +214,7 @@ def write_claims(template_path, output_path, items, header: ClaimHeader | None =
     _fill_expenses(workbook["Expenses"], items)
     if GLINTS in workbook.sheetnames:
         _fill_glints(workbook[GLINTS], items, header)
+    _place_receipts(workbook["Receipt"], items)
     for ws in sheets:
         _widen_free_text_columns(ws, FREE_TEXT_COLUMNS[ws.title])
     workbook.save(output_path)
