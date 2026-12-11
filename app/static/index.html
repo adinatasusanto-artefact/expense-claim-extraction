@@ -77,7 +77,7 @@
   #totalNote.bad { color:var(--red); }
   #total, #totalCur { color:var(--red); }
   #total { font:700 40px/1 "Roboto Mono", ui-monospace, Menlo, monospace; font-variant-numeric:tabular-nums; }
-  #sheetTotal { font:700 22px/1.5 "Roboto Mono", ui-monospace, Menlo, monospace; font-variant-numeric:tabular-nums; }
+  #sheetTotal { white-space:nowrap; font:700 22px/1.5 "Roboto Mono", ui-monospace, Menlo, monospace; font-variant-numeric:tabular-nums; }
   aside h3 { font:500 12px/1.5 "Roboto Mono", ui-monospace, Menlo, monospace; letter-spacing:.12em; text-align:center; color:var(--faded);
     margin:12px 0 8px; padding-top:16px; border-top:1.5px dashed var(--perf); }
   #rates { margin:0; display:grid; grid-template-columns:max-content minmax(0, 1fr); column-gap:12px; row-gap:8px; }
@@ -100,7 +100,7 @@
   #queue { margin:12px 0; padding:0 0 0 24px; }
   #queue li { padding:2px 0; }
   .queue-label { color:var(--faded-counter); font-size:14px; margin:0 8px; }
-  .sheet-head { display:flex; align-items:center; gap:16px; }
+  .sheet-head { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; }
   #sheetMeta { color:var(--faded); font-size:14px; margin:4px 0 12px; }
   table { width:100%; border-collapse:collapse; font-size:14px; table-layout:fixed; }
   thead th:nth-child(1) { width:36px; } thead th:nth-child(2) { width:46px; } thead th:nth-child(3) { width:128px; }
@@ -252,6 +252,7 @@
   }
   @media (max-width:1279px) {
     .layout { grid-template-columns:minmax(0, 1fr); }
+    #downloadBtn { margin-left:auto; }
     aside { max-width:560px; }
   }
   @media (max-width:860px) {

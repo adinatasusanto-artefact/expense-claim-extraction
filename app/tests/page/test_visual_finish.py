@@ -317,6 +317,15 @@ def test_up_to_860px_the_table_scrolls_in_its_panel_and_a_detail_row_stacks(page
     assert tops[0] == tops[1] and tops[2] > tops[0]
 
 
+
+@pytest.mark.parametrize("width", [1024, 1280, 1440])
+def test_download_stays_at_the_right_of_the_band_when_its_row_wraps(page, shop, add_receipts, width):
+    page.set_viewport(width, 800)
+    add_claim(shop, add_receipts)
+    page.expect_text("#downloadLabel", "2 to check")
+    row = content_box(page, "header > .head-row")
+    assert box(page, "#downloadBtn")["right"] == pytest.approx(row["right"], abs=1)
+
 def test_up_to_560px_download_spans_the_header_and_the_page_fits(page, shop, add_receipts):
     page.set_viewport(480, 800)
     page.fill("#employee_name", "Test Person With A Very Long Synthetic Name")
@@ -336,6 +345,9 @@ def test_up_to_560px_download_spans_the_header_and_the_page_fits(page, shop, add
     assert len(set(lefts)) == 1
     assert box(page, "#chooseBtn")["top"] >= box(page, "#drop span")["bottom"]
     assert computed(page, "#total", "font-size") == "40px"
+    one_line = """(e => { const range = document.createRange(); range.selectNodeContents(e);
+        return new Set([...range.getClientRects()].map(r => Math.round(r.top))).size; })"""
+    assert page.eval(f"{one_line}(document.getElementById('sheetTotal'))") == 1
 
 
 # ---- Controls ----
