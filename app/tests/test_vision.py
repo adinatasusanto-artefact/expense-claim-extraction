@@ -227,3 +227,85 @@ def test_as_dict_omits_the_raw_response():
     result = vision.parse_extraction_response(content)
     assert result.raw_response == content
     assert "raw_response" not in result.as_dict()
+
+
+def capture(monkeypatch, content=GOOD):
+    seen = {}
+
+    def fake_post(url, headers, json, timeout):
+        seen.update(json=json, timeout=timeout)
+        return answer(content)
+
+    monkeypatch.setattr(vision.requests, "post", fake_post)
+    return seen
+
+
+def test_prompt_embeds_every_category_and_country_and_the_rules():
+    assert repr(lists.CATEGORIES) in vision.PROMPT
+    assert repr(lists.COUNTRIES_OF_BOOKING) in vision.PROMPT
+    for value in lists.CATEGORIES + lists.COUNTRIES_OF_BOOKING:
+        assert value in vision.PROMPT
+    for rule in ("check-in", "Meal", "null", "80 characters", "country_of_booking", "category"):
+        assert rule in vision.PROMPT
+
+
+def test_one_image_sends_the_plain_prompt_with_a_60_second_timeout(monkeypatch):
+    seen = capture(monkeypatch)
+    vision.extract_receipt_images([("image/png", b"x")])
+    parts = seen["json"]["messages"][0]["content"]
+    assert parts[0] == {"type": "text", "text": vision.PROMPT}
+    assert len(parts) == 2
+    assert seen["timeout"] == 60
+    assert seen["json"]["response_format"] == {"type": "json_object"}
+
+
+def test_several_images_add_the_pages_suffix_in_page_order(monkeypatch):
+    seen = capture(monkeypatch)
+    vision.extract_receipt_images([("image/png", b"one"), ("image/png", b"two")])
+    parts = seen["json"]["messages"][0]["content"]
+    assert parts[0]["text"] == vision.PROMPT + " The 2 images are consecutive pages of this one receipt."
+    assert [p["image_url"]["url"] for p in parts[1:]] == [
+        "data:image/png;base64,b25l", "data:image/png;base64,dHdv"]
+
+
+def test_no_image_is_an_extraction_error(monkeypatch):
+    capture(monkeypatch)
+    with pytest.raises(vision.ExtractionError, match="^No receipt image to read.$"):
+        vision.extract_receipt_images([])
+
+
+def test_missing_key_text_names_the_env_file(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    with pytest.raises(vision.ExtractionError) as info:
+        vision.extract_receipt_images([("image/png", b"x")])
+    assert str(info.value) == vision.MISSING_KEY == "GEMINI_API_KEY is not set. Add it to app/.env."
+
+
+def test_other_request_failure_hides_the_key(monkeypatch):
+    def boom(*args, **kwargs):
+        raise requests.ReadTimeout("Bearer test-key")
+
+    monkeypatch.setattr(vision.requests, "post", boom)
+    with pytest.raises(vision.ExtractionError) as info:
+        vision.extract_receipt_images([("image/png", b"x")])
+    assert str(info.value).startswith("Gemini could not read the receipt: ")
+    assert "test-key" not in str(info.value)
+
+
+def test_error_status_uses_the_could_not_read_text(monkeypatch):
+    monkeypatch.setattr(vision.requests, "post", lambda *a, **k: FakeResponse(
+        status_code=500, body={"error": {"message": "internal"}}))
+    with pytest.raises(vision.ExtractionError) as info:
+        vision.extract_receipt_images([("image/png", b"x")])
+    assert str(info.value) == "Gemini could not read the receipt: 500: internal"
+
+
+def test_answer_without_content_uses_the_could_not_read_text(monkeypatch):
+    monkeypatch.setattr(vision.requests, "post", lambda *a, **k: FakeResponse(body={}))
+    with pytest.raises(vision.ExtractionError, match="^Gemini could not read the receipt: "):
+        vision.extract_receipt_images([("image/png", b"x")])
+
+
+def test_extracted_receipt_keeps_the_raw_answer(monkeypatch):
+    capture(monkeypatch)
+    assert vision.extract_receipt_images([("image/png", b"x")]).raw_response == GOOD
