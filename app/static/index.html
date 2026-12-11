@@ -4,11 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Expense Claim</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@500&family=Geist:wght@400;500;600&display=swap">
 <style>
-  :root { --ink:#111; --muted:#5f6368; --line:#d8d8d8; --fill:#f2f2f2; --bad:#b3261e; --ok:#1e6b3a; }
+  :root {
+    --brand:#0E1737; --ink:#0E1737; --ink-hover:#1B2550; --accent:#FF6436;
+    --surface:#FFFFFF; --canvas:#F4F5F8; --subtle:#EEF0F5; --line:#E2E5EC; --line-strong:#8B92A8;
+    --muted:#5A6178; --on-brand:#FFFFFF; --on-brand-muted:#AEB4C8;
+    --danger:#B42318; --danger-on-brand:#FCA5A5; --warning:#B54708; --success:#6CE9A6;
+    --ease:cubic-bezier(.16, 1, .3, 1); --bar-h:0px;
+    --sans:Geist, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --serif:"EB Garamond", Georgia, "Times New Roman", serif;
+    color-scheme: light;
+  }
   * { box-sizing: border-box; }
-  body { margin:0; font:15px/1.45 Roboto, system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:#fff; }
-  header { padding:14px 24px; border-bottom:1px solid var(--line); }
+  body { margin:0; font:15px/1.5 var(--sans); color:var(--ink); background:var(--canvas); accent-color:var(--ink); caret-color:var(--ink); font-variant-numeric:tabular-nums; }
+  header { padding:10px 32px; background:var(--brand); color:var(--on-brand); }
   header .bar { display:flex; align-items:center; justify-content:space-between; gap:16px; }
   .claim-form { display:flex; flex-direction:column; gap:10px; margin-top:10px; }
   .claim-row { display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px; margin:0; padding:0; border:0; }
@@ -25,24 +37,25 @@
   #claimSummary { font-weight:400; color:var(--muted); margin-left:8px; }
   #claimPanel .claim-row { margin-top:10px; }
   h1 { font-size:18px; margin:0; font-weight:600; }
-  .pill { font-size:13px; padding:4px 10px; border:1px solid var(--line); border-radius:999px; color:var(--muted); }
-  .pill.ok { color:var(--ok); border-color:var(--ok); }
-  .pill.bad { color:var(--bad); border-color:var(--bad); }
+  .pill { display:inline-flex; align-items:center; gap:8px; height:26px; padding:0 10px; border-radius:999px; background:rgb(255 255 255 / .08); color:var(--on-brand); font-size:12px; font-weight:500; }
+  .pill::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--on-brand-muted); }
+  .pill.ok::before { background:var(--success); }
+  .pill.bad::before { background:var(--danger-on-brand); }
   main { max-width:1180px; margin:0 auto; padding:24px; }
-  .drop { display:block; position:relative; border:2px dashed var(--line); border-radius:8px; padding:24px; text-align:center; background:var(--fill); }
+  .drop { display:block; position:relative; border:2px dashed var(--line); border-radius:8px; padding:24px; text-align:center; background:var(--subtle); }
   .drop.over, .drop:focus-within { border-color:var(--ink); }
   .drop input { position:absolute; opacity:0; width:1px; height:1px; }
   .drop strong { display:block; font-size:16px; }
   .drop p { color:var(--muted); font-size:13px; margin:6px 0 12px; }
   #status { min-height:22px; margin:12px 0; color:var(--muted); display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
-  #status.error { color:var(--bad); }
+  #status.error { color:var(--danger); }
   #status progress { width:120px; }
   #status button { padding:2px 10px; font-size:13px; }
   #queue { list-style:none; margin:0 0 12px; padding:0; display:flex; flex-direction:column; gap:4px; font-size:13px; }
   #queue[hidden] { display:none; }
   #queue li { display:flex; align-items:center; gap:10px; }
   #queue .state { color:var(--muted); }
-  #queue li.failed .state { color:var(--bad); }
+  #queue li.failed .state { color:var(--danger); }
   #queue button { padding:1px 8px; font-size:12px; }
   #emptyState { text-align:center; color:var(--muted); padding:32px 10px; }
   #emptyState h2 { color:var(--ink); font-size:16px; margin:0 0 6px; }
@@ -51,19 +64,19 @@
   #sheetMeta { color:var(--muted); font-size:13px; margin:0 0 10px; }
   table { width:100%; border-collapse:collapse; }
   th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:middle; }
-  th { background:var(--fill); font-size:13px; font-weight:600; }
+  th { background:var(--subtle); font-size:13px; font-weight:600; }
   td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
   tr.group th { background:#fff; padding-top:14px; }
   tr.group .hint { font-weight:400; color:var(--muted); margin-left:8px; }
   tr.receipt input, tr.receipt select { font:inherit; font-size:14px; padding:4px 6px; border:1px solid var(--line); border-radius:4px; background:#fff; max-width:100%; }
   tr.receipt input.currency { width:4.5em; text-transform:uppercase; }
   tr.receipt input.amount { width:7em; text-align:right; }
-  button.photo { padding:0; border:1px solid var(--line); width:48px; height:48px; overflow:hidden; display:block; background:var(--fill); }
+  button.photo { padding:0; border:1px solid var(--line); width:48px; height:48px; overflow:hidden; display:block; background:var(--subtle); }
   button.photo img { width:100%; height:100%; object-fit:cover; display:block; }
   button.photo .doc { font-size:11px; font-weight:600; color:var(--muted); }
   td.check { white-space:nowrap; }
   td.check button.remove { padding:2px 8px; margin-left:8px; font-size:13px; }
-  tr.detail td { background:var(--fill); }
+  tr.detail td { background:var(--subtle); }
   .detail-body { display:flex; flex-wrap:wrap; gap:16px; align-items:flex-start; }
   .detail-body figure { margin:0; display:flex; flex-direction:column; gap:4px; }
   .detail-body figure img, .detail-body figure object { max-width:320px; max-height:320px; display:block; border:1px solid var(--line); border-radius:4px; }

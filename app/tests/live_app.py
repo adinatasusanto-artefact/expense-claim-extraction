@@ -58,9 +58,19 @@ def template_lists(monkeypatch):
                                                           for k, v in SYNTHETIC_LISTS.items()})
 
 
+FONT_HOSTS = ("fonts.googleapis.com", "fonts.gstatic.com")
+
+
+def block_font_hosts(context):
+    """The page's only requests off the local server are its Google Fonts; tests have no network."""
+    for host in FONT_HOSTS:
+        context.route(f"**://{host}/**", lambda route: route.abort())
+
+
 @pytest.fixture
 def page(browser, live_url, template_lists):
     context = browser.new_context()
+    block_font_hosts(context)
     tab = context.new_page()
     errors = []
     tab.on("pageerror", lambda exc: errors.append(str(exc)))
