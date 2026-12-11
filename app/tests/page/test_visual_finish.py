@@ -293,3 +293,46 @@ def test_from_1280px_the_slip_is_capped_and_only_its_lines_and_rates_scroll(page
         inner = box(page, part)
         assert slip["top"] <= inner["top"] and inner["bottom"] <= slip["bottom"], part
     assert slip["bottom"] <= 900
+
+
+def content_box(page, selector: str) -> dict:
+    """The element's box without its left and right padding."""
+    outer = box(page, selector)
+    left, right = (float(computed(page, selector, f"padding-{side}").removesuffix("px")) for side in ("left", "right"))
+    return {"left": outer["left"] + left, "right": outer["right"] - right, "padding": (left, right)}
+
+
+def test_up_to_860px_the_table_scrolls_in_its_panel_and_a_detail_row_stacks(page, shop, add_receipts):
+    page.set_viewport(800, 800)
+    add_claim(shop, add_receipts)
+    assert computed(page, "#sheet", "overflow-x") == "auto"
+    assert box(page, "#sheet table")["width"] >= 860
+    assert page.eval("(s => s.scrollWidth > s.clientWidth)(document.querySelector('#sheet'))")
+    assert page.eval("document.documentElement.scrollWidth <= innerWidth")
+    open_details(page, 1)
+    photo, fields = box(page, ".detail-photo"), box(page, ".detail-fields")
+    assert photo["bottom"] <= fields["top"] and photo["width"] <= 420
+    page.click("#claimPanel summary")
+    tops = page.eval("[...document.querySelectorAll('#claimPanel label.field')].map(l => l.getBoundingClientRect().top)")
+    assert tops[0] == tops[1] and tops[2] > tops[0]
+
+
+def test_up_to_560px_download_spans_the_header_and_the_page_fits(page, shop, add_receipts):
+    page.set_viewport(480, 800)
+    page.fill("#employee_name", "Test Person With A Very Long Synthetic Name")
+    add_claim(shop, add_receipts)
+    page.expect_text("#total", "20.40")
+    row = content_box(page, "header > .head-row")
+    assert row["padding"] == (16, 16)
+    button = box(page, "#downloadBtn")
+    assert button["left"] == pytest.approx(row["left"], abs=1) and button["right"] == pytest.approx(row["right"], abs=1)
+    assert box(page, "main")["left"] == 16
+    assert page.eval("document.documentElement.scrollWidth") <= 480
+    label, field = box(page, 'header label[for="employee_name"]'), box(page, "#employee_name")
+    assert label["left"] == pytest.approx(row["left"], abs=1) and label["right"] == pytest.approx(row["right"], abs=1)
+    assert field["left"] > label["left"]
+    page.click("#claimPanel summary")
+    lefts = page.eval("[...document.querySelectorAll('#claimPanel label.field')].map(l => l.getBoundingClientRect().left)")
+    assert len(set(lefts)) == 1
+    assert box(page, "#chooseBtn")["top"] >= box(page, "#drop span")["bottom"]
+    assert computed(page, "#total", "font-size") == "40px"
