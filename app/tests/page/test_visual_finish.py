@@ -1,4 +1,50 @@
 """Ticket RCP-5: the page in the till-slip design, read from the live DOM of the real page."""
+import json
+import re
+
+RED = "rgb(200, 32, 47)"
+TOKENS = {"--brand": "#1C1F2A", "--ink": "#1C1F2A", "--ink-hover": "#2E3242", "--paper": "#FCFCFA",
+          "--counter": "#E6E8EB", "--red": "#C8202F", "--faded": "#6B7080", "--faded-counter": "#575C6B",
+          "--rule": "#D3D6DB", "--rule-strong": "#8A909B", "--perf": "#9EA3AD", "--on-ink": "#FCFCFA",
+          "--on-ink-muted": "#B9BDC8"}
+
+
+def _style_js(selector: str, prop: str, pseudo: str | None = None) -> str:
+    return (f"getComputedStyle(document.querySelector({json.dumps(selector)}), {json.dumps(pseudo)})"
+            f".getPropertyValue({json.dumps(prop)}).trim()")
+
+
+def computed(page, selector: str, prop: str, pseudo: str | None = None) -> str:
+    """The computed value of `prop` on the first match of `selector`."""
+    return page.eval(_style_js(selector, prop, pseudo))
+
+
+def as_computed(page, prop: str, literal: str) -> str:
+    """What Chrome computes for `prop: literal`, so a test compares with the ticket's own literal."""
+    return page.eval(f"""(() => {{
+        const probe = document.createElement('div');
+        probe.style.setProperty({json.dumps(prop)}, {json.dumps(literal)});
+        document.body.append(probe);
+        const value = getComputedStyle(probe).getPropertyValue({json.dumps(prop)}).trim();
+        probe.remove();
+        return value;
+    }})()""")
+
+
+def wait_style(page, selector: str, prop: str, value: str) -> None:
+    """Waits until a transitioned value arrives; a timeout reports the value that stayed."""
+    try:
+        page.wait(f"{_style_js(selector, prop)} === {json.dumps(value)}")
+    except AssertionError:
+        assert computed(page, selector, prop) == value
+        raise
+
+
+def box(page, selector: str) -> dict:
+    return page.eval(f"""(() => {{
+        const r = document.querySelector({json.dumps(selector)}).getBoundingClientRect();
+        return {{top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height}};
+    }})()""")
 
 
 def test_the_harness_sets_the_viewport_and_emulates_reduced_motion(page):
@@ -8,3 +54,46 @@ def test_the_harness_sets_the_viewport_and_emulates_reduced_motion(page):
     assert page.eval("matchMedia('(prefers-reduced-motion: reduce)').matches") is True
     page.reduce_motion(False)
     assert page.eval("matchMedia('(prefers-reduced-motion: reduce)').matches") is False
+
+
+# ---- Colour ----
+
+def test_root_holds_the_13_colour_tokens_and_the_page_is_light(page):
+    assert {name: computed(page, ":root", name) for name in TOKENS} == TOKENS
+    assert computed(page, ":root", "--ease") == "cubic-bezier(.16, 1, .3, 1)"
+    assert computed(page, ":root", "color-scheme") == "light"
+    assert computed(page, "body", "background-color") == "rgb(230, 232, 235)"
+    assert computed(page, "header", "background-color") == "rgb(28, 31, 42)"
+
+
+RED_RULES = r"""(() => { const RED = /var\(--red\)|#c8202f|rgb\(200, 32, 47\)/i, found = [];
+  const walk = rules => { for (const rule of rules) { if (rule.cssRules) walk(rule.cssRules);
+    if (!rule.style || !rule.selectorText) continue;
+    if (RED.test(rule.style.cssText.replace(/--red:\s*#C8202F;?/i, ''))) found.push(rule.selectorText); } };
+  for (const sheet of document.styleSheets) walk(sheet.cssRules); return found; })()"""
+ALLOWED_RED = [r"#total(?![\w-])", r"#totalCur\b", r"#sheetTotal\b", r"#status\.bad\b", r"#totalNote\.bad\b",
+               r'\[data-state="error"\]', r"\.line-error\b", r'\.flags\[data-kind="block"\]', r'\[aria-invalid="true"\]']
+
+
+def test_red_appears_only_in_rules_for_the_total_errors_invalid_fields_and_the_excluded_note(page):
+    found = page.eval(RED_RULES)
+    assert found
+    for part in (p for selectors in found for p in selectors.split(",")):
+        assert any(re.search(allowed, part) for allowed in ALLOWED_RED), part
+
+
+def test_secondary_text_is_faded_on_paper_and_faded_counter_on_the_counter_and_errors_are_red(
+        page, model, shop, add_receipts):
+    assert computed(page, "#status", "color") == "rgb(87, 92, 107)"
+    assert computed(page, ".slip-note", "color") == "rgb(107, 112, 128)"
+    assert computed(page, "#total", "color") == RED
+    assert computed(page, "#totalCur", "color") == RED
+    add_receipts({**shop, "vendor": "Bazaar", "currency": "INR", "amount": 500.0, "country_of_booking": "India"})
+    page.expect_text("#totalNote", "Excludes 1 receipt without a Bank Indonesia rate.")
+    assert page.attr("#totalNote", "class") == "bad"
+    assert computed(page, "#totalNote", "color") == RED
+    assert computed(page, "#lines li .line-error", "color") == RED
+    model.fail("Synthetic failure.")
+    page.set_files("#files", [("unreadable.png", "image/png", b"synthetic unreadable receipt")])
+    page.wait("document.querySelector('#status').className === 'bad'")
+    assert computed(page, "#status", "color") == RED
