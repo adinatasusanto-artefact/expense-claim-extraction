@@ -1,8 +1,12 @@
 """RCP-6: the page's finished look, checked in headless Chrome through computed styles."""
+import re
+
 import pytest
 from playwright.sync_api import expect
 
+from live_app import SHOP_REPLY
 from test_rate_slip import two_receipt_claim
+from test_review_table import add, files
 
 TOKENS = {
     "--brand": "#0E1737", "--ink": "#0E1737", "--ink-hover": "#1B2550", "--accent": "#FF6436",
@@ -97,3 +101,50 @@ def test_slip_below_table_at_1024(page, model):
     page.evaluate("window.scrollTo(0, 300)")
     assert box(page, "header")["top"] < 0
     expect(page.locator("#sheetTotal")).to_be_visible()
+
+
+def test_table_scrolls_inside_panel_at_900(page, model):
+    size(page, 900, 800)
+    two_receipt_claim(page, model)
+    assert page.evaluate("() => { const s = document.querySelector('#sheet'); return s.scrollWidth > s.clientWidth; }")
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+
+
+def test_cell_states(page, model):
+    model["reply"] = dict(SHOP_REPLY, amount=None)
+    add(page, files(1, "a"), 1)
+    amount = page.get_by_label("Amount, No. 1", exact=True)
+    expect(amount).to_have_attribute("aria-invalid", "true")
+    assert style(page, "tr.receipt input.amount", "borderTopColor") == "rgb(180, 35, 24)"
+    currency = page.get_by_label("Currency, No. 1", exact=True)
+    currency.focus()
+    page.wait_for_function("() => getComputedStyle(document.activeElement).borderTopColor === 'rgb(14, 23, 55)'")
+    focused = page.evaluate("() => { const c = getComputedStyle(document.activeElement);"
+                            " return [c.borderTopColor, c.outlineColor, c.outlineStyle]; }")
+    assert focused == ["rgb(14, 23, 55)", "rgb(14, 23, 55)", "solid"]
+    page.focus("#employee_name")
+    assert style(page, "#employee_name", "outlineColor") == "rgb(255, 100, 54)"
+
+
+def css_rules(page):
+    text = page.evaluate("document.querySelector('style').textContent")
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    return [(sel.strip(), body) for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", text)
+            if sel.strip() != ":root"]
+
+
+def test_accent_and_danger_rules(page):
+    rules = css_rules(page)
+    accent = [sel for sel, body in rules if "--accent" in body or "#FF6436" in body.upper()]
+    for sel in accent:
+        dot = "#totalCur::before" in sel
+        focus = ":focus-visible" in sel and (sel.startswith("header") or sel.startswith("#slip"))
+        progress = "#status progress" in sel
+        assert dot or focus or progress, f"coral outside its three places: {sel}"
+    assert any("#totalCur::before" in sel for sel in accent), "the total's dot is missing"
+    assert any(":focus-visible" in sel and sel.startswith("header") for sel in accent), "band focus is missing"
+    assert any(":focus-visible" in sel and sel.startswith("#slip") for sel in accent), "slip focus is missing"
+    assert any("#status progress" in sel for sel in accent), "the progress bar is missing"
+    for sel, body in rules:
+        if "var(--danger)" in body:
+            assert re.search(r"error|invalid|block|failed", sel), f"red outside an error rule: {sel}"
