@@ -353,6 +353,9 @@ function flagsOf(r, conv) {
   if (!/^[A-Z]{3}$/.test(normCurrency(r.currency))) flags.push({ text: 'Currency missing', kind: 'block', field: 'currency' });
   if (!(r.amount > 0)) flags.push({ text: 'Amount missing', kind: 'block', field: 'amount' });
   if (!r.description.trim()) flags.push({ text: 'Description missing: open the photo', kind: 'block', field: 'description' });
+  if (conv && conv.state === 'error') {
+    flags.push({ text: 'No Bank Indonesia rate for ' + normCurrency(r.currency), kind: 'block', field: 'currency', rate: true });
+  }
   if (!r.country) flags.push({ text: 'Country not set', kind: 'look' });
   return flags;
 }

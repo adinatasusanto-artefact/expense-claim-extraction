@@ -16,8 +16,13 @@ def order(page):
     return page.locator("#rows tr.receipt .no").all_inner_texts()
 
 
+def row(page, n):
+    """The row numbered n, wherever the groups put it."""
+    return rows(page).filter(has=page.locator(".no", has_text=f"{n:02d}"))
+
+
 def flags(page, n):
-    return rows(page).nth(n - 1).locator(".flags")
+    return row(page, n).locator(".flags")
 
 
 def accept_button(page, n):
@@ -112,3 +117,18 @@ def test_description_missing_marks_field_invalid(page, model):
     description.fill("Team coffee")
     expect(flags(page, 1)).to_have_text("")
     expect(description).not_to_have_attribute("aria-invalid", "true")
+
+
+def test_inr_blocks_accept_and_download(page, model):
+    add(page, files(1, "a"), 1)
+    model["reply"] = reply(currency="INR", amount=500)
+    add(page, files(1, "b"), 2)
+    expect(row(page, 2).locator(".sgd")).to_have_text("no rate")
+    expect(flags(page, 2)).to_have_text("No Bank Indonesia rate for INR")
+    expect(flags(page, 2)).to_have_attribute("data-kind", "block")
+    expect(label(page, "Currency, No. 2")).to_have_attribute("aria-invalid", "true")
+    expect(accept_button(page, 2)).to_be_disabled()
+    label(page, "Checked, No. 1, Shop").check()
+    expect(page.locator("#downloadBtn")).to_be_disabled()
+    label(page, "Remove No. 2, Shop").click()
+    expect(page.locator("#downloadBtn")).to_be_enabled()
