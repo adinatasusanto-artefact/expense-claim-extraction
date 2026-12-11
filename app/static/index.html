@@ -148,6 +148,7 @@
   <section id="sheet" hidden aria-labelledby="sheetHeading">
     <div class="sheet-head">
       <h2 id="sheetHeading" tabindex="-1">Receipts</h2>
+      <span id="sheetTotal"></span>
       <button type="button" id="acceptAllBtn" hidden></button>
     </div>
     <p id="sheetMeta"></p>
@@ -170,6 +171,9 @@
     <dl id="rates"></dl>
     <p id="ratesEmpty">Rates appear here once a receipt needs converting.</p>
     <p id="ratesNote">Highest daily BI Sell rate in the claim month, for every receipt, cross-rated through IDR.</p>
+    <p id="totalLine"><span id="totalCur">TOTAL SGD</span> <span id="total">0.00</span></p>
+    <p id="payTotal" hidden><span id="payLabel"></span> <span id="payValue"></span></p>
+    <p id="totalNote" data-kind="normal"></p>
   </aside>
 </main>
 <script>
@@ -766,13 +770,54 @@ document.addEventListener('pointerdown', () => { pointerHeld = true; }, true);
   }
 }, true));
 
+// The total of the unrounded converted amounts, the reimbursed line and the note under them.
+function renderTotals(month, converted, flagsMap) {
+  const receipts = sheet.receipts;
+  const states = receipts.map((r) => converted.get(r));
+  const total = states.reduce((sum, conv) => (conv.state === 'ok' ? sum + conv.value : sum), 0);
+  const figure = formatNumber(total, 2);
+  $('total').textContent = figure;
+  $('sheetTotal').textContent = 'TOTAL SGD ' + figure;
+
+  const payout = $('payout_currency').value;
+  $('payTotal').hidden = payout === 'SGD' || receipts.length === 0 || !month;
+  if (!$('payTotal').hidden) {
+    $('payLabel').textContent = 'REIMBURSED IN ' + payout;
+    const from = rateFor('SGD', month);
+    const to = rateFor(payout, month);
+    let text;
+    if (from.state === 'pending' || to.state === 'pending') text = 'rate…';
+    else if (from.state === 'error' || to.state === 'error') text = 'no rate';
+    else text = formatNumber(total * from.value / to.value, WHOLE_CURRENCIES.includes(payout) ? 0 : 2);
+    $('payValue').textContent = text;
+  }
+
+  const count = (state) => states.filter((conv) => conv.state === state).length;
+  const failed = count('error');
+  const incomplete = count('incomplete');
+  const pending = count('pending');
+  const open = receipts.filter((r) => !(r.checked && converted.get(r).state === 'ok'
+    && problemsOf(flagsMap.get(r)).length === 0)).length;
+  let note = '';
+  let kind = 'normal';
+  if (failed) { note = 'Excludes ' + plural(failed, 'receipt') + ' without a Bank Indonesia rate.'; kind = 'error'; }
+  else if (incomplete) { note = 'Excludes ' + plural(incomplete, 'receipt') + ' missing a date, currency or amount.'; kind = 'error'; }
+  else if (pending) note = 'Waiting for ' + plural(pending, 'conversion') + '.';
+  else if (receipts.length) {
+    note = plural(receipts.length, 'receipt') + ' · ' + (open ? open + ' still to check' : 'all checked · ready to download');
+  }
+  $('totalNote').textContent = note;
+  $('totalNote').dataset.kind = kind;
+}
+
 // The rate slip: heading and one line per receipt.
-function renderSlip(month, converted) {
+function renderSlip(month, converted, flagsMap) {
   const receipts = sheet.receipts;
   $('slipMonth').textContent = month ? 'CLAIM · ' + monthName(month).toUpperCase() : 'CLAIM';
   $('slipWho').textContent = ($('employee_name').value.trim() || 'EMPLOYEE').toUpperCase() + ' · '
     + $('office').value + ' OFFICE';
   $('slipEmpty').hidden = receipts.length > 0;
+  renderTotals(month, converted, flagsMap);
   const codes = rateCurrencies(month);
   $('rates').replaceChildren(...codes.flatMap((code) => rateRow(code, month)));
   $('rates').hidden = codes.length === 0;
@@ -875,7 +920,7 @@ function render() {
   $('downloadLabel').textContent = labelText;
   $('downloadBtn').disabled = !enabled;
 
-  renderSlip(month, converted);
+  renderSlip(month, converted, flagsMap);
 
   if (statusState.mode === 'allRead') setStatus(allReadText(flagged.length, ready.length), false, { mode: 'allRead' });
 }

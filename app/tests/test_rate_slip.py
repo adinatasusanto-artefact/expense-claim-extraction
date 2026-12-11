@@ -152,3 +152,79 @@ def test_try_again_refetches_and_row_returns(page, model):
     assert page.locator("#rows tr.receipt .no").all_inner_texts() == ["01", "02"]
     assert len(requests) == 2
     expect(label(page, "Checked, No. 2, Shop")).to_be_enabled()
+
+
+def test_slip_totals_and_reimbursed_idr(page, model):
+    two_receipt_claim(page, model)
+    expect(page.locator("#totalCur")).to_have_text("TOTAL SGD")
+    expect(page.locator("#total")).to_have_text("20.40")
+    expect(page.locator("#payTotal")).to_be_visible()
+    expect(page.locator("#payLabel")).to_have_text("REIMBURSED IN IDR")
+    expect(page.locator("#payValue")).to_have_text("290,865")
+    expect(page.locator("#totalNote")).to_have_text("2 receipts · all checked · ready to download")
+    expect(page.locator("#totalNote")).to_have_attribute("data-kind", "normal")
+
+
+def test_sgd_payout_hides_reimbursed(page, model):
+    two_receipt_claim(page, model)
+    expect(page.locator("#payTotal")).to_be_visible()
+    page.select_option("#payout_currency", "SGD")
+    expect(page.locator("#payTotal")).to_be_hidden()
+    expect(page.locator("#rates dt")).to_have_text(["SGD Oct 2026", "IDR Oct 2026", "MYR Oct 2026"])
+
+
+def test_reimbursed_line_waits_for_its_rate(page, model):
+    hold(page, "**/api/rates?currency=USD*")
+    page.select_option("#payout_currency", "USD")
+    model["reply"] = reply(amount=20, currency="SGD")
+    add(page, files(1), 1)
+    expect(page.locator("#payLabel")).to_have_text("REIMBURSED IN USD")
+    expect(page.locator("#payValue")).to_have_text("rate…")
+
+
+def test_inr_excluded_from_total(page, model):
+    two_receipt_claim(page, model)
+    model["reply"] = reply(amount=500, currency="INR")
+    add(page, files(1, "c"), 3)
+    expect(line(page, 3).locator(".value")).to_have_text("no rate")
+    expect(line(page, 3).locator(".reason")).to_have_text("No Bank Indonesia rate. Remove it or convert by hand.")
+    expect(page.locator("#totalNote")).to_have_text("Excludes 1 receipt without a Bank Indonesia rate.")
+    expect(page.locator("#totalNote")).to_have_attribute("data-kind", "error")
+    expect(page.locator("#total")).to_have_text("20.40")
+
+
+def test_heading_and_sheet_total_match(page, model):
+    two_receipt_claim(page, model)
+    page.fill("#employee_name", "Alex Tan")
+    page.select_option("#office", "SG")
+    expect(page.locator("#slipMonth")).to_have_text("CLAIM · OCT 2026")
+    expect(page.locator("#slipWho")).to_have_text("ALEX TAN · SG OFFICE")
+    expect(page.locator(".sheet-head #sheetTotal")).to_have_text("TOTAL SGD 20.40")
+    expect(page.locator("#total")).to_have_text("20.40")
+
+
+def test_total_sums_unrounded(page, model):
+    model["reply"] = reply(amount=12.50)
+    add(page, files(1, "a"), 1)
+    model["reply"] = reply(amount=12.51)
+    add(page, files(1, "b"), 2)
+    expect(line(page, 1).locator(".value")).to_have_text("3.94")
+    expect(line(page, 2).locator(".value")).to_have_text("3.94")
+    expect(page.locator("#total")).to_have_text("7.87")
+
+
+def test_note_follows_the_first_matching_rule(page, model):
+    expect(page.locator("#totalNote")).to_have_text("")
+    add(page, files(1, "a"), 1)
+    expect(page.locator("#totalNote")).to_have_text("1 receipt · 1 still to check")
+    model["reply"] = reply(amount=None)
+    add(page, files(1, "b"), 2)
+    expect(page.locator("#totalNote")).to_have_text("Excludes 1 receipt missing a date, currency or amount.")
+    expect(page.locator("#totalNote")).to_have_attribute("data-kind", "error")
+    hold(page, "**/api/rates?currency=USD*")
+    model["reply"] = reply(amount=30, currency="USD")
+    add(page, files(1, "c"), 3)
+    expect(page.locator("#totalNote")).to_have_text("Excludes 1 receipt missing a date, currency or amount.")
+    label(page, "Remove No. 2, Shop").click()
+    expect(page.locator("#totalNote")).to_have_text("Waiting for 1 conversion.")
+    expect(page.locator("#totalNote")).to_have_attribute("data-kind", "normal")
