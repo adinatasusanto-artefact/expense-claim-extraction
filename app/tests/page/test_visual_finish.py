@@ -229,3 +229,67 @@ def test_panels_rest_on_the_counter_the_band_is_flat_and_only_the_slip_floats(pa
     assert computed(page, "header fieldset", "border-top") == as_computed(
         page, "border-top", "1px solid rgb(255 255 255 / .14)")
 
+
+
+def bar_h(page) -> float:
+    return float(computed(page, ":root", "--bar-h").removesuffix("px"))
+
+
+def open_details(page, *numbers: int) -> None:
+    for no in numbers:
+        page.click(f'[aria-label^="Photo and remarks, No. {no}"]')
+
+
+def test_at_1440_the_band_and_the_slip_stay_in_view_after_a_600px_scroll(page, shop, add_receipts):
+    page.set_viewport(1440, 900)
+    add_claim(shop, add_receipts, size=TALL)
+    page.expect_text("#total", "20.40")
+    open_details(page, 1, 2)
+    page.eval("window.scrollTo(0, 600)")
+    assert page.eval("scrollY") == 600
+    band, slip, th = box(page, "header"), box(page, "aside"), box(page, "#sheet thead th")
+    assert computed(page, "header", "position") == "sticky" and band["top"] == 0
+    assert bar_h(page) == pytest.approx(band["height"]) and bar_h(page) <= 132
+    assert slip["top"] == pytest.approx(bar_h(page) + 28, abs=0.5) and slip["bottom"] <= 900
+    assert th["top"] == pytest.approx(bar_h(page), abs=0.5)
+    assert 320 <= slip["width"] <= 380 and slip["left"] >= box(page, "main")["right"]
+    assert [computed(page, "#total", p) for p in ("font-size", "font-weight", "color")] == ["40px", "700", RED]
+    assert computed(page, "#total", "font-family").startswith('"Roboto Mono"')
+
+
+def test_a_band_taller_than_132px_stops_sticking_and_bar_h_becomes_0px(page):
+    page.set_viewport(1440, 900)
+    page.eval("document.querySelector('header fieldset').style.paddingBottom = '60px'")
+    wait_style(page, "header", "position", "static")
+    assert computed(page, ":root", "--bar-h") == "0px"
+    page.eval("document.querySelector('header fieldset').style.paddingBottom = ''")
+    wait_style(page, "header", "position", "sticky")
+    assert bar_h(page) == pytest.approx(box(page, "header")["height"])
+
+
+def test_a_focused_cell_under_the_sticky_column_header_scrolls_clear_of_it(page, shop, add_receipts):
+    page.set_viewport(1440, 900)
+    add_claim(shop, add_receipts, size=TALL)
+    open_details(page, 1, 2)
+    amount = '[aria-label="Amount, No. 1"]'
+    target = page.eval(f"Math.round(scrollY + {json.dumps(box(page, amount)['top'])} - {bar_h(page)} - 10)")
+    page.eval(f"document.activeElement.blur(); window.scrollTo(0, {target})")
+    assert page.eval("scrollY") == target
+    assert box(page, amount)["top"] < box(page, "#sheet thead th")["bottom"]
+    page.eval(f"document.querySelector({json.dumps(amount)}).focus()")
+    assert box(page, amount)["top"] >= box(page, "#sheet thead th")["bottom"] - 0.5
+
+
+def test_from_1280px_the_slip_is_capped_and_only_its_lines_and_rates_scroll(page, shop, add_receipts):
+    page.set_viewport(1440, 900)
+    add_receipts(*({**shop, "amount": 10.0 + n} for n in range(10)))
+    page.wait("document.querySelectorAll('#lines li').length === 10")
+    scroll = page.eval("""(() => { const s = document.querySelector('.slip-scroll');
+        return {scrollHeight: s.scrollHeight, clientHeight: s.clientHeight}; })()""")
+    assert scroll["scrollHeight"] > scroll["clientHeight"] >= 96
+    assert computed(page, ".slip-scroll", "overflow-y") == "auto"
+    slip = box(page, "aside")
+    for part in ("#slipMonth", "#total", "#totalNote"):
+        inner = box(page, part)
+        assert slip["top"] <= inner["top"] and inner["bottom"] <= slip["bottom"], part
+    assert slip["bottom"] <= 900

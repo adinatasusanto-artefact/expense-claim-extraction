@@ -123,8 +123,17 @@
   .empty { color:var(--faded); text-align:center; padding:28px 10px; }
   #emptyState { padding:36px 40px; }
   .empty p { font-size:15px; margin:8px 0 0; }
+  .slip-scroll { position:relative; }
   @media (min-width:1280px) {
+    html { scroll-padding-top:calc(var(--bar-h) + 36px); }
+    header:not([data-static]) { position:sticky; top:0; z-index:3; }
+    aside { position:sticky; top:calc(var(--bar-h) + 28px); }
+    #sheet table { border-collapse:separate; border-spacing:0; }
+    #sheet thead th { position:sticky; top:var(--bar-h); z-index:2; }
     #sheetTotal { display:none; }
+    .slip-paper { display:flex; flex-direction:column; max-height:calc(100vh - var(--bar-h) - 56px); }
+    .slip-paper > * { flex:none; }
+    .slip-paper > .slip-scroll { flex:1 1 auto; min-height:96px; overflow-y:auto; }
   }
   @media (max-width:1279px) {
     .layout { grid-template-columns:minmax(0, 1fr); }
@@ -1389,6 +1398,20 @@ function renderAll() {
   }
 }
 
+// ---- Header band: sticky from 1280px while it is at most BAND_MAX_HEIGHT tall ----
+
+const BAND_MAX_HEIGHT = 132;
+const WIDE_LAYOUT = matchMedia('(min-width: 1280px)');
+
+// Writes the band's exact height to --bar-h, which places the sticky slip and column header under it.
+function measureBand() {
+  const band = document.querySelector('body > header');
+  const height = band.getBoundingClientRect().height;
+  const sticky = WIDE_LAYOUT.matches && height <= BAND_MAX_HEIGHT;
+  band.toggleAttribute('data-static', !sticky);
+  document.documentElement.style.setProperty('--bar-h', sticky ? height + 'px' : '0px');
+}
+
 // ---- Wiring ----
 
 $('office').addEventListener('change', () => {
@@ -1429,6 +1452,8 @@ $('files').addEventListener('change', () => {
 }));
 $('drop').addEventListener('drop', (event) => enqueue([...event.dataTransfer.files]));
 
+new ResizeObserver(measureBand).observe(document.querySelector('body > header'));
+WIDE_LAYOUT.addEventListener('change', measureBand);
 showSignOff();
 loadLists();
 
