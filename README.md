@@ -69,7 +69,7 @@ Each ticket is one part of the finished app with its behaviour and numbered acce
 | [RCP-3](docs/tickets/RCP-3-claim-screen.md) | claim header form, review table | RCP-1, RCP-2 |
 | [RCP-4](docs/tickets/RCP-4-flags-and-rate-slip.md) | flags, possible duplicates, rate slip | RCP-2, RCP-3 |
 | [RCP-5](docs/tickets/RCP-5-excel-claim-file.md) | Excel writer, Receipt tab with images, batch download | RCP-1, RCP-2, RCP-3, RCP-4 |
-| [RCP-6](docs/tickets/RCP-6-visual-finish.md) | the till-slip design | RCP-3, RCP-4, RCP-5 |
+| [RCP-6](docs/tickets/RCP-6-visual-finish.md) | the finish in Artefact's style | RCP-3, RCP-4, RCP-5 |
 
 RCP-1 and RCP-2 can run side by side. The same tickets are filed as GitHub issues.
 
