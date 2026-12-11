@@ -17,15 +17,23 @@
   * { box-sizing: border-box; }
   button, input, select, textarea { font:inherit; }
   body { margin:0; font:400 15px/1.5 Roboto, system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--counter); }
-  header { padding:14px 24px; background:var(--brand); color:var(--on-ink); }
+  header { background:var(--brand); color:var(--on-ink); }
   .head-row { display:flex; align-items:center; gap:16px; }
+  header > .head-row { min-height:64px; padding:10px 32px; gap:14px; flex-wrap:wrap; }
+  header h1 { margin-right:14px; }
+  header .field { flex-direction:row; align-items:center; gap:8px; }
+  header fieldset { margin:0; padding:10px 32px; border:0; border-top:1px solid rgb(255 255 255 / .14); min-width:0; }
+  header legend { float:left; padding:0; margin-right:28px; line-height:34px; }
+  header fieldset .head-row { gap:8px 14px; flex-wrap:wrap; }
   .field { display:flex; flex-direction:column; font-size:13px; color:var(--faded); }
   header .field, legend { color:var(--on-ink-muted); }
   .push { margin-left:auto; }
-  fieldset { margin:12px 0 0; padding:8px 12px 10px; border:1px solid var(--rule); }
   legend { font-size:13px; padding:0 4px; }
   [hidden] { display:none !important; }
-  details { border:1px solid var(--rule); background:var(--paper); padding:8px 12px; margin-bottom:16px; }
+  #claimPanel, #emptyState, #sheet { background:var(--paper); border-radius:8px;
+    box-shadow:0 1px 2px rgb(28 31 42 / .08), 0 6px 20px rgb(28 31 42 / .06); }
+  #claimPanel { padding:16px 24px; margin:0 0 16px; }
+  #sheet { padding:20px 24px 24px; }
   summary { cursor:pointer; }
   #claimPanel summary { font-size:16px; font-weight:500; }
   summary span { color:var(--faded); font-size:14px; font-weight:400; margin-left:8px; }
@@ -34,10 +42,14 @@
   h2 { font-size:20px; margin:0; font-weight:500; }
   .pill { font-size:13px; padding:4px 10px; border:1px solid rgb(255 255 255 / .2); border-radius:999px; color:var(--on-ink-muted); }
   .pill.ok, .pill.bad { color:var(--on-ink); }
-  .layout { display:flex; align-items:flex-start; gap:24px; padding:24px; }
-  main { flex:1; min-width:0; }
-  aside { flex:none; width:320px; border:1px solid var(--rule); background:var(--paper); padding:14px 16px;
+  .layout { display:grid; grid-template-columns:minmax(0, 1fr) clamp(320px, 26vw, 380px); gap:28px; align-items:start;
+    max-width:1600px; margin:0 auto; padding:28px 32px 56px; }
+  main { min-width:0; }
+  aside { min-width:0; filter:drop-shadow(0 2px 2px rgb(28 31 42 / .10)) drop-shadow(0 12px 22px rgb(28 31 42 / .10));
     font:400 13px/1.5 "Roboto Mono", ui-monospace, Menlo, monospace; font-variant-numeric:tabular-nums; }
+  .slip-paper { background:var(--paper); border-radius:0; padding:26px 24px 44px;
+    mask:linear-gradient(#000 0 0) top / 100% calc(100% - 12px) no-repeat,
+      conic-gradient(from -33.69deg at 50% 100%, #000 67.38deg, #0000 0) left bottom / 16px 12px repeat-x; }
   #slipMonth { font:700 15px/1.5 "Roboto Mono", ui-monospace, Menlo, monospace; letter-spacing:.08em; text-align:center; }
   #slipWho { font-size:12px; letter-spacing:.06em; text-align:center; }
   #linesEmpty, #ratesEmpty, .line-error { font-family:Roboto, system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -76,8 +88,12 @@
   .queue-label { color:var(--faded-counter); font-size:14px; margin:0 8px; }
   .sheet-head { display:flex; align-items:center; gap:16px; }
   #sheetMeta { color:var(--faded); font-size:14px; margin:4px 0 12px; }
-  table { width:100%; border-collapse:collapse; font-size:14px; }
-  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--rule); vertical-align:middle; }
+  table { width:100%; border-collapse:collapse; font-size:14px; table-layout:fixed; }
+  thead th:nth-child(1) { width:36px; } thead th:nth-child(2) { width:46px; } thead th:nth-child(3) { width:128px; }
+  thead th:nth-child(4) { width:120px; } thead th:nth-child(6) { width:60px; } thead th:nth-child(7) { width:92px; }
+  thead th:nth-child(8) { width:88px; } thead th:nth-child(9) { width:120px; }
+  tr.receipt td > input:not([type="checkbox"]), tr.receipt td > select { width:100%; min-width:0; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--rule); vertical-align:middle; }
   th { background:var(--paper); }
   thead th { font-size:12px; font-weight:400; color:var(--faded); }
   tr.group-head th { font-size:14px; font-weight:500; }
@@ -105,8 +121,15 @@
   .dup-other { display:flex; align-items:center; gap:10px; font-size:14px; margin-bottom:8px; }
   .dup-other img { width:48px; height:48px; }
   .empty { color:var(--faded); text-align:center; padding:28px 10px; }
-  #emptyState, #sheet { background:var(--paper); }
+  #emptyState { padding:36px 40px; }
   .empty p { font-size:15px; margin:8px 0 0; }
+  @media (min-width:1280px) {
+    #sheetTotal { display:none; }
+  }
+  @media (max-width:1279px) {
+    .layout { grid-template-columns:minmax(0, 1fr); }
+    aside { max-width:560px; }
+  }
 </style>
 <style>
 /* Fonts, embedded so the page makes no request off this machine (docs/adr/0005). Latin subset as
@@ -218,17 +241,21 @@
   </section>
 </main>
 <aside aria-label="Rate slip">
+  <div class="slip-paper">
   <h2 id="slipMonth">CLAIM</h2>
   <p id="slipWho">EMPLOYEE · ID OFFICE</p>
+  <div class="slip-scroll">
   <ol id="lines"></ol>
   <p class="empty" id="linesEmpty">No receipts yet. Each one prints here with its converted amount once it is read.</p>
   <h3>BI KURS TRANSAKSI · SELL MAX</h3>
   <dl id="rates"></dl>
   <p class="empty" id="ratesEmpty">Rates appear here once a receipt needs converting.</p>
   <p class="slip-note">Highest daily BI Sell rate in the claim month, for every receipt, cross-rated through IDR.</p>
+  </div>
   <p class="total-line"><span id="totalCur">TOTAL SGD</span> <span id="total">0.00</span></p>
   <p class="total-line" id="payTotal" hidden><span id="payLabel"></span> <span id="payValue"></span></p>
   <p id="totalNote"></p>
+  </div>
 </aside>
 </div>
 <script>

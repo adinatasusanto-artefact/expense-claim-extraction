@@ -1,8 +1,10 @@
 """Ticket RCP-5: the page in the till-slip design, read from the live DOM of the real page."""
+import io
 import json
 import re
 
 import pytest
+from PIL import Image
 
 RED = "rgb(200, 32, 47)"
 TOKENS = {"--brand": "#1C1F2A", "--ink": "#1C1F2A", "--ink-hover": "#2E3242", "--paper": "#FCFCFA",
@@ -40,6 +42,22 @@ def wait_style(page, selector: str, prop: str, value: str) -> None:
     except AssertionError:
         assert computed(page, selector, prop) == value
         raise
+
+
+TALL = (200, 1000)
+
+
+def png(colour: str, size: tuple[int, int] = (40, 60)) -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", size, colour).save(out, format="PNG")
+    return out.getvalue()
+
+
+def add_claim(shop: dict, add_receipts, size: tuple[int, int] = (40, 60)) -> None:
+    """The claim of ticket RCP-3: MYR 55.00 and IDR 44,000, both dated 2026-10-05. Its total is 20.40."""
+    add_receipts({**shop, "amount": 55.0},
+                 {**shop, "vendor": "Taxi Co", "currency": "IDR", "amount": 44000, "category": "Taxi"},
+                 data=[png("white", size), png("black", size)])
 
 
 def box(page, selector: str) -> dict:
@@ -145,3 +163,69 @@ def test_type_roles_follow_the_ticket(page, shop, add_receipts, selector, size, 
     if size:
         expected.update({"font-size": size, "font-weight": weight})
     assert {prop: computed(page, selector, prop) for prop in expected} == expected
+
+
+# ---- Layout ----
+
+def test_from_1280px_the_page_has_two_columns_and_a_slip_of_320_to_380px(page, shop, add_receipts):
+    page.set_viewport(1440, 900)
+    add_claim(shop, add_receipts)
+    page.expect_text("#total", "20.40")
+    work, slip = box(page, "main"), box(page, "aside")
+    assert slip["left"] >= work["right"] and slip["top"] == work["top"]
+    assert 320 <= slip["width"] <= 380
+    assert not page.visible("#sheetTotal")
+
+
+def test_up_to_1279px_the_slip_sits_below_the_table_and_the_header_scrolls_away(page, shop, add_receipts):
+    page.set_viewport(1024, 800)
+    add_claim(shop, add_receipts, size=TALL)
+    page.click('[aria-label^="Photo and remarks, No. 1"]')
+    slip = box(page, "aside")
+    assert slip["top"] >= box(page, "#sheet")["bottom"] and slip["width"] <= 560
+    assert page.eval("document.documentElement.scrollWidth <= innerWidth")
+    assert page.visible("#sheetTotal")
+    page.expect_text("#sheetTotal", "TOTAL SGD 20.40")
+    assert [computed(page, "#sheetTotal", p) for p in ("font-size", "font-weight")] == ["22px", "700"]
+    assert computed(page, "#sheetTotal", "font-family").startswith('"Roboto Mono"')
+    page.eval("window.scrollTo(0, 400)")
+    assert page.eval("scrollY") == 400
+    assert computed(page, "header", "position") == "static"
+    assert box(page, "header")["bottom"] <= 0
+
+
+
+def test_from_1280px_the_table_fits_its_column_and_never_runs_under_the_slip(page, shop, add_receipts):
+    add_receipts(shop, {**shop, "vendor": "Bazaar", "currency": "INR", "amount": 500.0, "country_of_booking": "India"})
+    page.expect_text('#rows tr.receipt[data-no="2"] .flags', "No Bank Indonesia rate for INR")
+    table, slip = box(page, "#sheet table"), box(page, "aside")
+    assert table["right"] <= box(page, "#sheet")["right"] and table["right"] <= slip["left"]
+
+
+def test_table_columns_follow_the_ticket(page, shop, add_receipts):
+    page.set_viewport(1440, 900)
+    add_receipts(shop)
+    assert computed(page, "#sheet table", "table-layout") == "fixed"
+    widths = page.eval("[...document.querySelectorAll('#sheet thead th')].map(th => th.getBoundingClientRect().width)")
+    for width, expected in zip(widths, [36, 46, 128, 120, None, 60, 92, 88, 120]):
+        if expected is not None:
+            assert width == pytest.approx(expected, abs=0.5), widths
+
+
+PANEL_SHADOW = "0 1px 2px rgb(28 31 42 / .08), 0 6px 20px rgb(28 31 42 / .06)"
+SLIP_SHADOW = "drop-shadow(0 2px 2px rgb(28 31 42 / .10)) drop-shadow(0 12px 22px rgb(28 31 42 / .10))"
+
+
+def test_panels_rest_on_the_counter_the_band_is_flat_and_only_the_slip_floats(page):
+    shadow = as_computed(page, "box-shadow", PANEL_SHADOW)
+    for panel in ("#claimPanel", "#emptyState", "#sheet"):
+        assert (computed(page, panel, "box-shadow"), computed(page, panel, "border-radius")) == (shadow, "8px"), panel
+    assert computed(page, "aside", "filter") == as_computed(page, "filter", SLIP_SHADOW)
+    assert computed(page, ".slip-paper", "border-radius") == "0px"
+    assert computed(page, ".slip-paper", "padding") == "26px 24px 44px"
+    assert computed(page, ".slip-paper", "mask-image") != "none"
+    assert computed(page, "header", "box-shadow") == "none" and computed(page, ".drop", "box-shadow") == "none"
+    assert [computed(page, "header .head-row", p) for p in ("height", "padding")] == ["64px", "10px 32px"]
+    assert computed(page, "header fieldset", "border-top") == as_computed(
+        page, "border-top", "1px solid rgb(255 255 255 / .14)")
+
