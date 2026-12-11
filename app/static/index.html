@@ -101,13 +101,6 @@
   td.no, td input { font-variant-numeric:tabular-nums; }
   tr.receipt input:not([type="checkbox"]), #project_code { font-family:"Roboto Mono", ui-monospace, Menlo, monospace; font-variant-numeric:tabular-nums; }
   td.sgd { font:500 15px/1.5 "Roboto Mono", ui-monospace, Menlo, monospace; font-variant-numeric:tabular-nums; text-align:right; }
-  td img { width:48px; height:48px; object-fit:cover; border:1px solid var(--rule); border-radius:4px; display:block; }
-  .photo { padding:0; border:0; background:none; cursor:pointer; }
-  .doc-icon { display:block; width:48px; height:48px; line-height:48px; text-align:center; font-size:13px; color:var(--faded); border:1px solid var(--rule); border-radius:4px; }
-  tr.detail td { background:var(--paper); }
-  .detail-body { display:flex; align-items:flex-start; gap:16px; }
-  .detail-photo img, .detail-photo object { width:auto; height:auto; max-width:320px; max-height:420px; border-radius:0; }
-  .detail-photo object { width:320px; height:420px; }
   .detail-photo a { display:block; font-size:13px; margin-top:8px; }
   .detail-fields { flex:1; display:flex; flex-direction:column; align-items:flex-start; gap:10px; }
   .detail-fields .field, .detail-fields input, .detail-fields textarea { width:100%; }
@@ -115,10 +108,54 @@
   .file-name { color:var(--faded); font-size:12px; margin:0; }
   .group-hint { color:var(--faded); font-size:13px; font-weight:400; margin-left:8px; }
   .flags { font-size:12px; }
-  .dup { border:1px solid var(--rule); background:var(--paper); padding:10px; width:100%; }
+  /* Table cells: 34px, an underline at rest, a rule border on hover, an ink border and ring on focus, red when invalid. */
+  tr.receipt td > input:not([type="checkbox"]), tr.receipt td > select { height:34px; border:1px solid transparent; border-radius:4px;
+    background-color:transparent; color:var(--ink); padding:0 6px; box-shadow:inset 0 -1px 0 var(--rule); outline:none;
+    transition:border-color .15s var(--ease), box-shadow .15s var(--ease), background-color .15s var(--ease); }
+  tr.receipt td > select { padding-right:22px; }
+  tr.receipt td:nth-child(3) { padding-left:3px; padding-right:3px; }
+  tr.receipt input[type="date"] { padding:0 2px 0 4px; }
+  tr.receipt input[type="date"]::-webkit-calendar-picker-indicator { margin:0; padding:0; width:16px; height:16px; }
+  tr.receipt td > input:not([type="checkbox"]):hover, tr.receipt td > select:hover { border-color:var(--rule); }
+  tr.receipt td > input:not([type="checkbox"]):focus, tr.receipt td > select:focus { border-color:var(--ink); box-shadow:0 0 0 1px var(--ink); }
+  tr.receipt td > input[aria-invalid="true"], tr.receipt td > select[aria-invalid="true"] {
+    box-shadow:inset 0 -2px 0 var(--red); }
+  tr.receipt td > input[aria-invalid="true"]:focus, tr.receipt td > select[aria-invalid="true"]:focus {
+    box-shadow:0 0 0 1px var(--ink), inset 0 -2px 0 var(--red); }
+  td.sgd[data-state="pending"] { color:var(--faded); text-decoration:underline dotted 1.5px; text-underline-offset:3px; }
+  td.sgd[data-state="error"] { color:var(--red); }
+  #sheet thead th { height:36px; padding-top:0; padding-bottom:0; border-bottom:1px solid var(--rule-strong); }
+  tr.group-head[data-group="ok"] th { border-top:1.5px dashed var(--perf); }
+  .flags { margin-top:4px; line-height:1.4; }
+  .flags[data-kind="look"] { color:var(--ink); font-weight:500; }
+  .flags[data-kind="block"] { color:var(--red); }
+  td.check { white-space:nowrap; font-size:0; padding-left:4px; padding-right:4px; }
+  td.check > * { vertical-align:middle; }
+  tr.receipt input[type="checkbox"] { width:18px; height:18px; margin:0 6px 0 0; }
+  .remove { display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; margin-left:4px; padding:0;
+    border:0; border-radius:4px; background:transparent; color:var(--ink); font-size:0; cursor:pointer;
+    transition:background-color .15s var(--ease); }
+  .remove::before { content:"\00D7"; font:400 20px/1 Roboto, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .remove:hover { background:rgb(28 31 42 / .05); }
+  /* Thumbnails: 34 by 44px buttons; the open one carries a 2px ink ring. */
+  .photo { display:block; width:34px; height:44px; padding:0; border:0; border-radius:2px; background:var(--counter); cursor:pointer;
+    transition:box-shadow .15s var(--ease); }
+  .photo img, .photo .doc-icon { width:34px; height:44px; object-fit:cover; border-radius:2px; display:block; }
+  .photo[aria-expanded="true"] { box-shadow:0 0 0 2px var(--ink); }
+  .doc-icon { display:grid; place-items:center; font-size:11px; color:var(--faded); border:1px solid var(--rule); border-radius:2px;
+    background:var(--paper); }
+  /* Detail row: an ink wash, the photo well on the counter beside the duplicate box, description and remarks. */
+  tr.detail td { background:rgb(28 31 42 / .03); padding:16px; }
+  .detail-body { display:grid; grid-template-columns:minmax(280px, 42%) minmax(0, 1fr); gap:24px; align-items:start; }
+  .detail-photo { background:var(--counter); max-height:560px; overflow-y:auto; border-radius:4px; padding:12px; }
+  .detail-photo img { display:block; max-width:100%; height:auto; margin:0 auto; }
+  .detail-photo object { display:block; width:100%; height:420px; }
+  .detail-fields > .ghost:last-child { align-self:flex-end; }
+  .dup { border:1px dashed var(--ink); border-radius:4px; background:transparent; padding:12px; }
+  .dup { width:100%; }
   .dup p { font-size:14px; margin:4px 0 8px; }
   .dup-other { display:flex; align-items:center; gap:10px; font-size:14px; margin-bottom:8px; }
-  .dup-other img { width:48px; height:48px; }
+  .dup-other img, .dup-other .doc-icon { width:48px; height:62px; object-fit:cover; border-radius:2px; }
   .empty { color:var(--faded); text-align:center; padding:28px 10px; }
   #emptyState { padding:36px 40px; }
   .empty p { font-size:15px; margin:8px 0 0; }
@@ -197,7 +234,7 @@
   @media (max-width:860px) {
     #sheet { overflow-x:auto; }
     #sheet table { min-width:860px; }
-    .detail-body { flex-direction:column; }
+    .detail-body { grid-template-columns:minmax(0, 1fr); }
     .detail-photo { width:100%; max-width:420px; }
     #claimPanel .head-row { grid-template-columns:repeat(2, minmax(0, 1fr)); }
   }
@@ -1291,6 +1328,7 @@ function renderRows() {
     if (row !== focused) regroup(row, seen);
     parts.tr.dataset.group = row.group;
     parts.sgd.textContent = conversionText(seen.converted);
+    parts.sgd.dataset.state = seen.converted.state;
     parts.flags.textContent = seen.flags.map((flag) => flag.text).join(' · ');
     if (seen.flags.length) parts.flags.dataset.kind = seen.blocked ? 'block' : 'look';
     else delete parts.flags.dataset.kind;

@@ -422,3 +422,89 @@ def test_the_drop_zone_status_line_sign_off_and_empty_state_carry_their_states(p
     assert sweep == {"width": "120px", "height": "3px", "animation-name": "progress-sweep",
                      "animation-duration": "1.1s", "animation-iteration-count": "infinite"}
     page.release(r"/api/extract$")
+
+
+# ---- Table ----
+
+def test_an_invalid_amount_shows_a_red_underline_and_a_focused_cell_an_ink_border(page, shop, add_receipts):
+    add_receipts({**shop, "amount": None}, {**shop, "amount": 20.0})
+    first, second = '[aria-label="Amount, No. 1"]', '[aria-label="Amount, No. 2"]'
+    assert page.attr(first, "aria-invalid") == "true"
+    wait_style(page, first, "box-shadow", as_computed(page, "box-shadow", "inset 0 -2px 0 #C8202F"))
+    page.eval(f"document.querySelector({json.dumps(second)}).focus()")
+    wait_style(page, second, "border-top-color", INK_RGB)
+    wait_style(page, second, "box-shadow", as_computed(page, "box-shadow", "0 0 0 1px #1C1F2A"))
+
+
+def test_a_focused_invalid_cell_shows_its_ink_ring_and_its_red_underline(page, shop, add_receipts):
+    add_receipts({**shop, "amount": None})
+    cell = '[aria-label="Amount, No. 1"]'
+    page.eval(f"document.querySelector({json.dumps(cell)}).focus()")
+    wait_style(page, cell, "box-shadow", as_computed(page, "box-shadow", "0 0 0 1px #1C1F2A, inset 0 -2px 0 #C8202F"))
+    assert [computed(page, cell, p) for p in ("height", "border-radius")] == ["34px", "4px"]
+
+
+def test_the_converted_cell_is_dotted_while_its_rate_loads_and_red_without_one(page, shop, add_receipts):
+    page.hold(r"/api/rates\?")
+    add_receipts(shop)
+    sgd = 'tr.receipt[data-no="1"] td.sgd'
+    assert page.attr(sgd, "data-state") == "pending"
+    assert [computed(page, sgd, p) for p in ("text-decoration-line", "text-decoration-style")] == ["underline", "dotted"]
+    page.release(r"/api/rates\?")
+    page.wait(f"document.querySelector({json.dumps(sgd)}).dataset.state === 'ok'")
+    assert computed(page, sgd, "text-decoration-line") == "none"
+    add_receipts({**shop, "vendor": "Bazaar", "currency": "INR", "amount": 500.0, "country_of_booking": "India"})
+    inr = 'tr.receipt[data-no="2"] td.sgd'
+    page.wait(f"document.querySelector({json.dumps(inr)}).dataset.state === 'error'")
+    assert computed(page, inr, "color") == RED
+
+
+def test_table_header_and_group_rows_follow_the_ticket(page, shop, add_receipts):
+    page.set_viewport(1440, 900)
+    add_receipts({**shop, "country_of_booking": None}, {**shop, "amount": 20.0})
+    page.wait("document.querySelector('tr.group-head[data-group=\"ok\"]') !== null")
+    assert [computed(page, "#sheet thead th", p) for p in ("height", "border-bottom-color")] == [
+        "36px", "rgb(138, 144, 155)"]
+    assert computed(page, 'tr.group-head[data-group="ok"] th', "border-top") == as_computed(
+        page, "border-top", "1.5px dashed #9EA3AD")
+    assert [computed(page, ".group-hint", p) for p in ("font-size", "color")] == ["13px", "rgb(107, 112, 128)"]
+
+
+def test_flags_checked_cell_and_thumbnails_follow_the_ticket(page, shop, add_receipts):
+    add_receipts(shop, shop)
+    flags = 'tr.receipt[data-no="2"] .flags'
+    page.expect_text(flags, "Same date and amount as No. 1")
+    assert [computed(page, flags, p) for p in ("font-size", "font-weight", "color")] == ["12px", "500", INK_RGB]
+    keep, remove = box(page, '[aria-label="Keep both, No. 2"]'), box(page, '[aria-label="Remove No. 2, Shop"]')
+    check = box(page, 'tr.receipt[data-no="2"] td.check')
+    assert keep["right"] <= remove["left"] and remove["right"] <= check["right"]
+    assert (remove["width"], remove["height"]) == (28, 28)
+    assert computed(page, '[aria-label="Remove No. 2, Shop"]', "border-radius") == "4px"
+    assert page.eval("document.querySelector('[aria-label=\"Remove No. 2, Shop\"]').textContent") == "Remove"
+    tick = box(page, '[aria-label^="Checked, No. 1"]')
+    assert (tick["width"], tick["height"]) == (18, 18)
+    photo = 'tr.receipt[data-no="1"] .photo'
+    assert (box(page, photo)["width"], box(page, photo)["height"]) == (34, 44)
+    page.click(photo)
+    wait_style(page, photo, "box-shadow", as_computed(page, "box-shadow", "0 0 0 2px #1C1F2A"))
+    add_receipts({**shop, "amount": None, "date": "2026-10-06"})
+    page.wait("document.querySelector('tr.receipt[data-no=\"3\"] .flags').dataset.kind === 'block'")
+    assert computed(page, 'tr.receipt[data-no="3"] .flags', "color") == RED
+    add_receipts({**shop, "date": "2026-10-07"}, data=[b"not a pdf"], names=["scan.pdf"])
+    icon = box(page, 'tr.receipt[data-no="4"] .photo .doc-icon')
+    assert (icon["width"], icon["height"]) == (34, 44)
+
+
+def test_a_detail_row_shows_the_photo_well_beside_the_fields(page, shop, add_receipts):
+    page.set_viewport(1440, 900)
+    add_receipts(shop, data=[png("white", TALL)])
+    open_details(page, 1)
+    assert computed(page, "tr.detail td", "background-color") == as_computed(
+        page, "background-color", "rgb(28 31 42 / .03)")
+    well = {p: computed(page, ".detail-photo", p) for p in (
+        "background-color", "max-height", "overflow-y", "border-radius")}
+    assert well == {"background-color": "rgb(230, 232, 235)", "max-height": "560px", "overflow-y": "auto",
+                    "border-radius": "4px"}
+    photo, fields = box(page, ".detail-photo"), box(page, ".detail-fields")
+    assert photo["right"] <= fields["left"]
+    assert box(page, "tr.detail .detail-fields > button")["right"] == pytest.approx(fields["right"], abs=0.5)
