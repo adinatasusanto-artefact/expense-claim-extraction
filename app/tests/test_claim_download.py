@@ -147,3 +147,23 @@ def test_unreadable_response_body_is_not_reported_as_a_dead_server(page, model):
     expect(page.locator("#status")).to_have_text("Couldn't save the claim file: the download was cut off")
     expect(page.locator("#status")).to_have_class("error")
     expect(page.locator("#downloadBtn")).to_be_enabled()
+
+
+def test_focus_returns_to_download_after_success(page, model):
+    two_receipt_claim(page, model)
+    page.fill("#employee_name", "Alex Tan")
+    with page.expect_download():
+        page.click("#downloadBtn")
+    expect(page.locator("#status")).to_have_text(DOWNLOADED)
+    expect(page.locator("#downloadBtn")).to_be_focused()
+    expect(page.locator("#downloadBtn")).to_have_text("Download · 2 receipts")
+
+
+def test_focus_is_on_download_after_a_server_error(page, model):
+    two_receipt_claim(page, model)
+    page.fill("#employee_name", "Alex Tan")
+    page.route("**/api/claims", lambda route: route.fulfill(
+        status=500, content_type="application/json", body='{"detail": "Could not build the claim file: x"}'))
+    page.click("#downloadBtn")
+    expect(page.locator("#status")).to_have_class("error")
+    expect(page.locator("#downloadBtn")).to_be_focused()
