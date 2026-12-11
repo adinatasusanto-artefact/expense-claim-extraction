@@ -1181,7 +1181,12 @@ async function downloadClaim() {
     });
     if (response.ok) {
       const name = downloadName(response.headers.get('Content-Disposition'));
-      saveBlob(await response.blob(), name);
+      try {
+        saveBlob(await response.blob(), name);
+      } catch (error) {
+        setStatus("Couldn't save the claim file: the download was cut off", true);
+        return;
+      }
       setStatus('Downloaded ' + name + '. The claim stays here if you need to change something and download again.');
     } else {
       let detail = response.statusText;

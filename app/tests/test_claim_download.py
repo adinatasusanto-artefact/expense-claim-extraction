@@ -137,3 +137,13 @@ def test_non_ascii_name_is_decoded_from_content_disposition(page, model):
         page.click("#downloadBtn")
     assert info.value.suggested_filename == "Zoë-Tan-2026-10-2receipts.xlsx"
     expect(page.locator("#status")).to_contain_text("Downloaded Zoë-Tan-2026-10-2receipts.xlsx.")
+
+
+def test_unreadable_response_body_is_not_reported_as_a_dead_server(page, model):
+    two_receipt_claim(page, model)
+    page.fill("#employee_name", "Alex Tan")
+    page.evaluate("() => { Response.prototype.blob = () => Promise.reject(new Error('cut off')); }")
+    page.click("#downloadBtn")
+    expect(page.locator("#status")).to_have_text("Couldn't save the claim file: the download was cut off")
+    expect(page.locator("#status")).to_have_class("error")
+    expect(page.locator("#downloadBtn")).to_be_enabled()
