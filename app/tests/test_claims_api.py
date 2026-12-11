@@ -143,3 +143,34 @@ def test_traversal_name_stays_in_outputs(tmp_path, outputs):
     assert {p.name for p in tmp_path.iterdir()} == before
     assert [p.parent for p in outputs.iterdir()] == [outputs]
     assert len(list(outputs.iterdir())) == 1
+
+
+# ---- POST /api/claim ----------------------------------------------------------------------------
+
+def single_body(receipt_id, **changes):
+    body = {**item(receipt_id), "employee_name": "Alex Tan", "office": "ID"}
+    body.update(changes)
+    return body
+
+
+def test_single_claim_unknown_id_404():
+    response = client.post("/api/claim", json=single_body("nope-1"))
+    assert response.status_code == 404
+    assert "nope-1" in response.json()["detail"]
+
+
+def test_single_claim_id_office(tmp_path):
+    store_image(tmp_path, "abcdef12-3456")
+    response = client.post("/api/claim", json=single_body("abcdef12-3456"))
+    assert response.status_code == 200
+    assert response.headers["content-type"] == XLSX
+    assert "Alex-Tan-2026-09-abcdef12.xlsx" in response.headers["content-disposition"]
+    wb = workbook(response)
+    assert (wb["Expenses"]["D4"].value, wb["Expenses"]["D3"].value) == ("September", "IDR")
+    assert len(wb["Receipt"]._images) == 1
+
+
+def test_single_claim_bad_category_422(tmp_path):
+    store_image(tmp_path, "r-0")
+    response = client.post("/api/claim", json=single_body("r-0", category="Nope"))
+    assert response.status_code == 422

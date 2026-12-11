@@ -228,3 +228,12 @@ def build_claim(body: ClaimRequest) -> FileResponse:
     items = [_claim_item(item, body.employee_name, body.office, body.target_currency) for item in body.items]
     employee = body.employee_name.replace(" ", "-")
     return _claim_file(items, header, f"{employee}-{body.claim_month}-{len(items)}receipts.xlsx")
+
+
+@app.post("/api/claim")
+def build_single_claim(body: SingleClaimRequest) -> FileResponse:
+    """One receipt as an Excel file. The header comes from the claim itself."""
+    claim, image = _claim_item(body, body.employee_name, body.office, body.target_currency)
+    employee = body.employee_name.replace(" ", "-")
+    month = claim.receipt_date.strftime("%Y-%m")
+    return _claim_file([(claim, image)], None, f"{employee}-{month}-{body.receipt_id[:8]}.xlsx")
