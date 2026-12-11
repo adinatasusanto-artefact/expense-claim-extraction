@@ -595,3 +595,56 @@ def test_the_reimbursed_line_is_ink_and_dotted_while_its_rate_loads(page, shop, 
     page.release(RATES)
     page.wait("document.getElementById('payTotal').dataset.state === 'error'")
     assert computed(page, "#payValue", "color") == INK_RGB
+
+
+# ---- Motion ----
+
+WATCH = """(() => { window.joined = []; new MutationObserver(records => { for (const r of records)
+  for (const n of r.addedNodes) if (n.nodeType === 1 && n.matches('#rows > tr.receipt, #lines > li')) {
+    const s = getComputedStyle(n); joined.push([n.tagName, s.animationName, s.animationDuration]); } })
+  .observe(document.body, {childList: true, subtree: true}); return 0; })()"""
+
+
+def test_a_new_receipt_feeds_its_slip_line_and_fades_in_its_row(page, shop, add_receipts):
+    page.eval(WATCH)
+    add_receipts(shop)
+    joined = page.eval("joined")
+    assert next(entry for entry in joined if entry[0] == "TR") == ["TR", "row-join", "0.6s"]
+    assert next(entry for entry in joined if entry[0] == "LI") == ["LI", "line-feed", "0.46s"]
+
+
+def test_with_reduced_motion_a_new_line_and_row_appear_without_animation(page, model, shop, add_receipts):
+    page.reduce_motion()
+    page.eval(WATCH)
+    add_claim(shop, add_receipts)
+    joined = page.eval("joined")
+    assert joined and all(entry[1] == "none" for entry in joined), joined
+    page.click("#acceptAllBtn")
+    page.expect_text("#downloadLabel", "Download · 2 receipts")
+    page.expect("#downloadBtn", "enabled")
+    model.reply(shop)
+    page.hold(r"/api/extract$")
+    page.set_files("#files", [("held.png", "image/png", png("gray"))])
+    page.wait("document.querySelector('#status progress') !== null")
+    assert computed(page, "#status progress", "animation-name") == "none"
+    page.release(r"/api/extract$")
+
+
+def test_a_reorder_does_not_replay_the_row_fade_or_the_line_feed(page, shop, add_receipts):
+    add_receipts({**shop, "country_of_booking": None}, {**shop, "amount": 20.0})
+    page.wait("!document.querySelector('[data-new]')")
+    page.eval(WATCH)
+    page.click('[aria-label="Accept, No. 1"]')
+    page.click('[aria-label="Remove No. 2, Shop"]')
+    joined = page.eval("joined")
+    assert joined and all(entry[1] == "none" for entry in joined), joined
+
+
+def test_a_new_line_scrolls_into_view_inside_the_slip_and_the_window_stays_put(page, shop, add_receipts):
+    page.set_viewport(1440, 900)
+    add_receipts(*({**shop, "amount": 10.0 + n} for n in range(10)))
+    page.wait("!document.querySelector('#lines [data-new]')")
+    assert page.eval("(s => s.scrollHeight > s.clientHeight)(document.querySelector('.slip-scroll'))")
+    line, scroll = box(page, "#lines li:last-child"), box(page, ".slip-scroll")
+    assert line["top"] >= scroll["top"] - 0.5 and line["bottom"] <= scroll["bottom"] + 0.5
+    assert page.eval("scrollY") == 0

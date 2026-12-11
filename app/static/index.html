@@ -229,6 +229,14 @@
     animation:progress-sweep 1.1s linear infinite; }
   #status progress::-webkit-progress-bar, #status progress::-webkit-progress-value { background:transparent; }
   @keyframes progress-sweep { to { background-position:120px 0; } }
+  /* Motion: a new slip line feeds in, a new row fades in; reduced motion removes both and the sweep. */
+  @keyframes line-feed { from { clip-path:inset(0 0 100% 0); transform:translateY(-10px); } to { clip-path:inset(0); transform:none; } }
+  @keyframes row-join { from { opacity:.35; } to { opacity:1; } }
+  #lines > li[data-new] { animation:line-feed .46s var(--ease); }
+  #rows > tr[data-new] { animation:row-join .6s var(--ease); }
+  @media (prefers-reduced-motion: reduce) {
+    #lines > li[data-new], #rows > tr[data-new], #status progress { animation:none; }
+  }
   #emptyState h2 { color:var(--ink); }
   #emptyState p { max-width:62ch; margin-left:auto; margin-right:auto; }
   @media (min-width:1280px) {
@@ -523,6 +531,24 @@ const state = { lists: null, rows: [], queue: [], batchRead: 0, liveStatus: fals
 let nextRowId = 1;
 let listsLoaded;
 const listsReady = new Promise((resolve) => { listsLoaded = resolve; });
+
+const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)');
+
+// Marks a node that just joined, so it plays its entry animation once. The mark goes when the
+// animation ends, so a later move of the node does not replay it. Reduced motion sets no mark.
+function markNew(node) {
+  if (REDUCED_MOTION.matches) return node;
+  node.setAttribute('data-new', '');
+  const done = (event) => {
+    if (event.target !== node) return;
+    node.removeAttribute('data-new');
+    node.removeEventListener('animationend', done);
+    node.removeEventListener('animationcancel', done);
+  };
+  node.addEventListener('animationend', done);
+  node.addEventListener('animationcancel', done);
+  return node;
+}
 
 function el(tag, attributes, ...children) {
   const node = document.createElement(tag);
@@ -1052,8 +1078,8 @@ function buildRow(row) {
   const accept = el('button', { type: 'button', class: 'accept', hidden: '' });
   const flags = el('div', { class: 'flags' });
   const check = el('td', { class: 'check' }, tick, accept, ' ', remove);
-  const tr = el('tr', { class: 'receipt' }, no, el('td', {}, photo), el('td', {}, date), el('td', {}, country),
-    el('td', {}, category, flags), el('td', {}, currency), el('td', {}, amount), sgd, check);
+  const tr = markNew(el('tr', { class: 'receipt' }, no, el('td', {}, photo), el('td', {}, date), el('td', {}, country),
+    el('td', {}, category, flags), el('td', {}, currency), el('td', {}, amount), sgd, check));
 
   date.addEventListener('input', () => { row.date = date.value; edited(row); });
   country.addEventListener('change', () => { row.country = country.value; edited(row); });
@@ -1186,9 +1212,17 @@ function buildSlipLine(row) {
   parts.lineValue = el('span', { class: 'line-value' });
   parts.lineOrig = el('span', { class: 'line-orig' });
   parts.lineError = el('span', { class: 'line-error', hidden: '' });
-  parts.line = el('li', {}, parts.lineNo, thumbnail(row),
+  parts.line = markNew(el('li', {}, parts.lineNo, thumbnail(row),
     el('div', { class: 'line-text' }, parts.lineDesc, parts.lineSub, parts.lineError),
-    el('div', { class: 'line-money' }, parts.lineValue, parts.lineOrig));
+    el('div', { class: 'line-money' }, parts.lineValue, parts.lineOrig)));
+}
+
+// Scrolls the slip's lines-and-rates section, never the window, so the line shows in full.
+function scrollLineIntoSlip(line) {
+  const section = line.closest('.slip-scroll');
+  const bottom = line.offsetTop + line.offsetHeight;
+  if (bottom > section.scrollTop + section.clientHeight) section.scrollTop = bottom - section.clientHeight;
+  else if (line.offsetTop < section.scrollTop) section.scrollTop = line.offsetTop;
 }
 
 function slipDate(date) {
@@ -1318,9 +1352,13 @@ function renderSlip() {
   $('slipMonth').textContent = month ? 'CLAIM · ' + monthLabel(month).toUpperCase() : 'CLAIM';
   $('slipWho').textContent = ($('employee_name').value.trim().toUpperCase() || 'EMPLOYEE') + ' · '
     + $('office').value + ' OFFICE';
+  let built = null;
   state.rows.forEach((row, index) => {
     const parts = row.el;
-    if (!parts.line) buildSlipLine(row);
+    if (!parts.line) {
+      buildSlipLine(row);
+      built = parts.line;
+    }
     const converted = conversion(row);
     parts.line.dataset.state = converted.state;
     parts.lineNo.textContent = twoDigits(index + 1);
@@ -1333,6 +1371,7 @@ function renderSlip() {
     parts.lineError.textContent = 'No Bank Indonesia rate. Remove it or convert by hand.';
   });
   placeNodes($('lines'), state.rows.map((row) => row.el.line));
+  if (built) scrollLineIntoSlip(built);
   $('linesEmpty').hidden = state.rows.length > 0;
 }
 
