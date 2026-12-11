@@ -65,3 +65,73 @@ def test_answer_without_category_is_500(monkeypatch):
     lenient = TestClient(main.app, base_url="http://127.0.0.1", raise_server_exceptions=False)
     response = lenient.post("/api/extract", files={"file": ("a.png", b"x", "image/png")})
     assert response.status_code == 500
+
+
+def blank_pdf(pages: int) -> bytes:
+    import io
+
+    import pypdfium2 as pdfium
+
+    doc = pdfium.PdfDocument.new()
+    try:
+        for _ in range(pages):
+            doc.new_page(200, 300).close()
+        buffer = io.BytesIO()
+        doc.save(buffer)
+        return buffer.getvalue()
+    finally:
+        doc.close()
+
+
+def test_two_page_pdf_is_read_as_two_png_images(stub, tmp_path):
+    from PIL import Image
+
+    response = client.post("/api/extract", files={"file": ("claim.pdf", blank_pdf(2), "application/pdf")})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["rendered_from_pdf"] is True
+    assert body["pdf_pages_read"] == 2
+    assert [media for media, _ in stub[0]] == ["image/png", "image/png"]
+    rid = body["receipt_id"]
+    assert [p.name for p in tmp_path.iterdir()] == [f"{rid}.png"]
+    with Image.open(tmp_path / f"{rid}.png") as stored:
+        assert stored.size == (400, 1200)
+    image = client.get(body["image_url"])
+    assert image.status_code == 200
+    assert image.headers["content-type"] == "image/png"
+
+
+def test_one_page_pdf_sends_the_stored_png(stub, tmp_path):
+    body = client.post("/api/extract", files={"file": ("bill.pdf", blank_pdf(1), "application/pdf")}).json()
+    assert body["pdf_pages_read"] == 1
+    assert stub == [[("image/png", (tmp_path / f"{body['receipt_id']}.png").read_bytes())]]
+
+
+def test_pdf_is_detected_by_content_not_name(stub, tmp_path):
+    body = client.post("/api/extract", files={"file": ("scan.jpg", blank_pdf(1), "image/jpeg")}).json()
+    assert body["rendered_from_pdf"] is True
+    assert [p.suffix for p in tmp_path.iterdir()] == [".png"]
+
+
+def test_pdf_past_the_third_page_is_not_read(stub):
+    body = client.post("/api/extract", files={"file": ("long.pdf", blank_pdf(5), "application/pdf")}).json()
+    assert body["pdf_pages_read"] == 3
+    assert len(stub[0]) == 3
+
+
+def test_broken_pdf_is_422_and_nothing_is_stored(stub, tmp_path):
+    response = client.post("/api/extract", files={"file": ("x.pdf", b"%PDF-1.4 broken", "application/pdf")})
+    assert response.status_code == 422
+    assert "upload that" in response.json()["detail"]
+    assert stub == []
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_jpeg_upload_is_not_rendered(stub, tmp_path):
+    response = post_sample("receipt-05-taxi-idr.jpg", "image/jpeg")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["rendered_from_pdf"] is False
+    assert body["pdf_pages_read"] is None
+    assert [[media for media, _ in images] for images in stub] == [["image/jpeg"]]
+    assert [p.name for p in tmp_path.iterdir()] == [f"{body['receipt_id']}.jpg"]
