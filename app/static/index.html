@@ -161,6 +161,12 @@
       </tbody>
     </table>
   </section>
+  <aside id="slip" aria-label="Rate slip">
+    <h2 id="slipMonth">CLAIM</h2>
+    <p id="slipWho"></p>
+    <p id="slipEmpty">No receipts yet. Each one prints here with its converted amount once it is read.</p>
+    <ol id="lines" aria-label="Receipts on the slip"></ol>
+  </aside>
 </main>
 <script>
 // ---- Part A: the claim header -------------------------------------------------------
@@ -423,11 +429,7 @@ function conversion(r, month) {
     if (source.state === 'pending' || target.state === 'pending') return { state: 'pending', text: 'rate…' };
     value = r.amount * source.value / target.value;
   }
-  return {
-    state: 'ok',
-    value,
-    text: value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-  };
+  return { state: 'ok', value, text: formatNumber(value, 2) };
 }
 
 function el(tag, attrs, children) {
@@ -699,6 +701,34 @@ document.addEventListener('pointerdown', () => { pointerHeld = true; }, true);
   }
 }, true));
 
+// The rate slip: heading and one line per receipt.
+function renderSlip(month, converted) {
+  const receipts = sheet.receipts;
+  $('slipMonth').textContent = month ? 'CLAIM · ' + monthName(month).toUpperCase() : 'CLAIM';
+  $('slipWho').textContent = ($('employee_name').value.trim() || 'EMPLOYEE').toUpperCase() + ' · '
+    + $('office').value + ' OFFICE';
+  $('slipEmpty').hidden = receipts.length > 0;
+  $('lines').replaceChildren(...receipts.map((r, index) => {
+    const conv = converted.get(r);
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date.slice(8) + '.' + r.date.slice(5, 7) : 'no date';
+    const code = normCurrency(r.currency);
+    const known = /^[A-Z]{3}$/.test(code);
+    const original = !known ? '???' : r.amount == null ? '–' : code + ' ' + displayAmount(r.amount, code);
+    const li = el('li', { 'data-state': conv.state }, [
+      el('span', { className: 'no', text: String(index + 1).padStart(2, '0') }),
+    ]);
+    if (!r.documentPreview) li.append(el('img', { src: r.picture, alt: '' }));
+    li.append(
+      el('div', { className: 'desc', text: receiptName(r) }),
+      el('div', { className: 'sub', text: date + ' · ' + (r.category || 'no category') }),
+      el('div', { className: 'value', text: conv.text }),
+      el('div', { className: 'orig', text: original }),
+    );
+    if (conv.state === 'error') li.append(el('div', { className: 'reason', text: 'No Bank Indonesia rate. Remove it or convert by hand.' }));
+    return li;
+  }));
+}
+
 function render() {
   const receipts = sheet.receipts;
   const count = receipts.length;
@@ -775,6 +805,8 @@ function render() {
   else { labelText = 'Download · ' + plural(count, 'receipt'); enabled = true; }
   $('downloadLabel').textContent = labelText;
   $('downloadBtn').disabled = !enabled;
+
+  renderSlip(month, converted);
 
   if (statusState.mode === 'allRead') setStatus(allReadText(flagged.length, ready.length), false, { mode: 'allRead' });
 }
@@ -946,6 +978,8 @@ function undoRemove() {
   setStatus('Restored No. ' + (index + 1) + ', ' + receiptName(removed.r) + '.');
   removed.r.els.remove.focus();
 }
+
+['employee_name', 'office', 'payout_currency'].forEach((id) => $(id).addEventListener(id === 'employee_name' ? 'input' : 'change', render));
 
 const drop = $('drop');
 const picker = $('fileInput');
