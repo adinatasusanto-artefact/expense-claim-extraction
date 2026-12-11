@@ -344,14 +344,22 @@ function defaultDescription(category) {
   return map[category] || category;
 }
 
-// The flags of a row. RCP-4 part A supplies the rules; until then no row has a flag.
-function flagsOf(r) {
-  return [];
+// The flags of a row, in the ticket's order. `block` flags stop the row from being accepted; `look` flags
+// ask for a decision. `field` names the control a blocking flag marks as invalid.
+function flagsOf(r, conv) {
+  const flags = [];
+  if (!monthOf(r.date)) flags.push({ text: 'Date missing', kind: 'block', field: 'date' });
+  if (!r.category) flags.push({ text: 'Pick a category', kind: 'block', field: 'category' });
+  if (!/^[A-Z]{3}$/.test(normCurrency(r.currency))) flags.push({ text: 'Currency missing', kind: 'block', field: 'currency' });
+  if (!(r.amount > 0)) flags.push({ text: 'Amount missing', kind: 'block', field: 'amount' });
+  if (!r.description.trim()) flags.push({ text: 'Description missing: open the photo', kind: 'block', field: 'description' });
+  if (!r.country) flags.push({ text: 'Country not set', kind: 'look' });
+  return flags;
 }
 
-// The problems that keep a row from being done. RCP-4 part A supplies them.
-function problemsOf(r) {
-  return [];
+// The flags that keep a row from being done: every blocking flag and an open duplicate flag.
+function problemsOf(flags) {
+  return flags.filter((f) => f.kind === 'block' || f.dup);
 }
 
 function rateFor(currency, month) {
@@ -427,12 +435,13 @@ function buildRow(r) {
   const amount = el('input', { type: 'text', className: 'amount', inputmode: 'decimal', autocomplete: 'off' });
   amount.value = r.amount == null ? '' : (r.amount > 0 ? formatAmount(r.amount, r.currency) : String(r.amount));
   const sgdCell = el('td', { className: 'num sgd' });
+  const accept = el('button', { type: 'button', className: 'accept', text: 'Accept' });
   const box = el('input', { type: 'checkbox' });
   const remove = el('button', { type: 'button', className: 'remove', text: 'Remove' });
 
   tr.append(no, el('td', {}, [photo]), el('td', {}, [date]), el('td', {}, [country]),
     el('td', {}, [category, flags]), el('td', {}, [currency]), el('td', { className: 'num' }, [amount]),
-    sgdCell, el('td', { className: 'check' }, [box, remove]));
+    sgdCell, el('td', { className: 'check' }, [accept, box, remove]));
 
   // The detail row: picture, claim description, remarks, file name.
   const preview = r.documentPreview
@@ -487,8 +496,17 @@ function buildRow(r) {
   remarks.addEventListener('input', () => { r.remarks = remarks.value; touched(); });
   box.addEventListener('change', () => { r.checked = box.checked; touched(); render(); });
   remove.addEventListener('click', () => removeReceipt(r));
+  accept.addEventListener('click', () => acceptRow(r));
+  // A row never moves while focus is inside it: once focus leaves, settle the groups.
+  const leaving = (event) => {
+    const next = event.relatedTarget;
+    if (next && (tr.contains(next) || detail.contains(next))) return;
+    settleSoon();
+  };
+  tr.addEventListener('focusout', leaving);
+  detail.addEventListener('focusout', leaving);
 
-  r.els = { tr, detail, no, photo, date, country, category, currency, amount, sgdCell, box, remove, preview };
+  r.els = { tr, detail, no, photo, date, country, category, currency, amount, flags, description, sgdCell, accept, box, remove, preview };
 }
 
 function addReceipt(entry, data) {
@@ -510,6 +528,10 @@ function addReceipt(entry, data) {
     documentPreview: /\.pdf$/i.test(file.name) && !data.rendered_from_pdf,
     checked: false,
     touched: false,
+    placed: false,      // false until the first render has chosen a group
+    needsLook: false,   // sticky: the row sits under "Needs a look" until it is accepted
+    rateOnly: false,    // it moved up only because a rate was missing
+    separate: false,    // the user confirmed it is not a duplicate
   };
   buildRow(r);
   sheet.receipts.push(r);
@@ -545,16 +567,69 @@ function allReadText(flaggedCount, readyCount) {
   return text;
 }
 
+// The month, every row's conversion and every row's flags, as of now.
+function analyse() {
+  const month = claimMonth();
+  const converted = new Map(sheet.receipts.map((r) => [r, conversion(r, month)]));
+  const flagsMap = new Map(sheet.receipts.map((r) => [r, flagsOf(r, converted.get(r))]));
+  return { month, converted, flagsMap };
+}
+
+function hasFocus(r) {
+  return r.els.tr.contains(document.activeElement) || r.els.detail.contains(document.activeElement);
+}
+
+// Which rows sit under "Needs a look". A row never moves while the keyboard focus is inside it.
+function updateGroups(converted, flagsMap) {
+  sheet.receipts.forEach((r) => {
+    const fl = flagsMap.get(r);
+    if (!r.placed) {
+      r.placed = true;
+      r.needsLook = fl.length > 0;
+      r.rateOnly = fl.length > 0 && fl.every((f) => f.rate);
+      return;
+    }
+    if (hasFocus(r)) return;
+    if (r.needsLook) {
+      if (r.rateOnly && !r.touched && fl.length === 0 && converted.get(r).state === 'ok') {
+        r.needsLook = false;
+        r.rateOnly = false;
+      }
+    } else if (fl.some((f) => f.kind === 'block') || (fl.length > 0 && !r.checked && !r.touched)) {
+      r.needsLook = true;
+      r.rateOnly = fl.every((f) => f.rate);
+    }
+  });
+}
+
+// Re-render once focus has left a row, and not between a mouse press and its click.
+let pointerHeld = false;
+let settleWanted = false;
+function settleSoon() {
+  setTimeout(() => {
+    if (pointerHeld) settleWanted = true;
+    else render();
+  }, 0);
+}
+document.addEventListener('pointerdown', () => { pointerHeld = true; }, true);
+['pointerup', 'pointercancel'].forEach((name) => document.addEventListener(name, () => {
+  pointerHeld = false;
+  if (settleWanted) {
+    settleWanted = false;
+    setTimeout(render, 0);
+  }
+}, true));
+
 function render() {
   const receipts = sheet.receipts;
   const count = receipts.length;
   $('emptyState').hidden = count > 0;
   $('sheet').hidden = count === 0;
 
-  const month = claimMonth();
-  const converted = new Map(receipts.map((r) => [r, conversion(r, month)]));
-  const flagged = receipts.filter((r) => flagsOf(r).length > 0);
-  const unflagged = receipts.filter((r) => flagsOf(r).length === 0);
+  const { month, converted, flagsMap } = analyse();
+  updateGroups(converted, flagsMap);
+  const flagged = receipts.filter((r) => r.needsLook);
+  const unflagged = receipts.filter((r) => !r.needsLook);
   placeRows(flagged, unflagged);
 
   receipts.forEach((r, index) => {
@@ -573,11 +648,26 @@ function render() {
     if (r.documentPreview) e.preview.setAttribute('aria-label', 'Receipt ' + name);
     else e.preview.alt = 'Receipt photo: ' + name;
     const conv = converted.get(r);
+    const fl = flagsMap.get(r);
+    const blocked = fl.some((f) => f.kind === 'block');
     e.sgdCell.textContent = conv.text;
     e.sgdCell.dataset.state = conv.state;
-    e.box.hidden = flagsOf(r).length > 0;
-    e.box.checked = r.checked;
-    e.box.disabled = conv.state !== 'ok';
+    const flagText = fl.map((f) => f.text).join(' · ');
+    if (e.flags.textContent !== flagText) e.flags.textContent = flagText;
+    if (fl.length) e.flags.dataset.kind = blocked ? 'block' : 'look';
+    else delete e.flags.dataset.kind;
+    ['date', 'category', 'currency', 'amount', 'description'].forEach((field) => {
+      if (fl.some((f) => f.field === field)) e[field].setAttribute('aria-invalid', 'true');
+      else e[field].removeAttribute('aria-invalid');
+    });
+    const onlyDuplicate = fl.length > 0 && fl.every((f) => f.dup);
+    e.accept.hidden = !r.needsLook;
+    e.accept.textContent = onlyDuplicate ? 'Keep both' : 'Accept';
+    e.accept.setAttribute('aria-label', e.accept.textContent + ', No. ' + n);
+    e.accept.disabled = blocked || conv.state !== 'ok';
+    e.box.hidden = r.needsLook;
+    e.box.checked = r.checked && problemsOf(fl).length === 0;
+    e.box.disabled = blocked || conv.state !== 'ok';
   });
 
   $('needsHead').hidden = flagged.length === 0;
@@ -586,7 +676,7 @@ function render() {
   $('okTitle').textContent = 'No issues found · ' + unflagged.length;
   $('okHint').textContent = unflagged.filter((r) => r.checked).length + ' of ' + unflagged.length + ' checked';
 
-  const ready = unflagged.filter((r) => !r.checked && converted.get(r).state === 'ok');
+  const ready = unflagged.filter((r) => !r.checked && converted.get(r).state === 'ok' && flagsMap.get(r).length === 0);
   const accept = $('acceptAllBtn');
   accept.hidden = ready.length === 0;
   accept.textContent = 'Accept ' + ready.length + ' unflagged';
@@ -595,7 +685,7 @@ function render() {
 
   const reading = sheet.queue.some((q) => q.state !== 'failed');
   const failed = sheet.queue.filter((q) => q.state === 'failed').length;
-  const open = receipts.filter((r) => !(r.checked && converted.get(r).state === 'ok' && problemsOf(r).length === 0)).length;
+  const open = receipts.filter((r) => !(r.checked && converted.get(r).state === 'ok' && problemsOf(flagsMap.get(r)).length === 0)).length;
   let labelText;
   let enabled = false;
   if (count === 0) labelText = 'Download claim';
@@ -706,8 +796,9 @@ function addFiles(fileList) {
 // Checking, removing, undo
 
 function acceptUnflagged() {
-  const month = claimMonth();
-  const ready = sheet.receipts.filter((r) => flagsOf(r).length === 0 && !r.checked && conversion(r, month).state === 'ok');
+  const { converted, flagsMap } = analyse();
+  const ready = sheet.receipts.filter((r) => !r.needsLook && flagsMap.get(r).length === 0 && !r.checked
+    && converted.get(r).state === 'ok');
   ready.forEach((r) => { r.checked = true; });
   render();
   const unchecked = sheet.receipts.filter((r) => !r.checked).length;
@@ -716,6 +807,32 @@ function acceptUnflagged() {
     : ' ' + unchecked + ' still ' + (unchecked === 1 ? 'needs' : 'need') + ' a look at the top of the table.'));
   if (unchecked) $('sheetHeading').focus();
   else $('downloadBtn').focus();
+}
+
+// Focus the next row under "Needs a look": its Accept button, else its first invalid field, else its photo button.
+function focusRow(r) {
+  const e = r.els;
+  if (!e.accept.disabled) { e.accept.focus(); return; }
+  const invalid = ['date', 'category', 'currency', 'amount'].find((key) => e[key].getAttribute('aria-invalid') === 'true');
+  if (invalid) e[invalid].focus();
+  else if (!e.detail.hidden && e.description.getAttribute('aria-invalid') === 'true') e.description.focus();
+  else e.photo.focus();
+}
+
+function acceptRow(r) {
+  const index = sheet.receipts.indexOf(r);
+  r.checked = true;
+  r.touched = true;
+  r.separate = true;
+  r.needsLook = false;
+  r.rateOnly = false;
+  render();
+  setStatus('No. ' + (index + 1) + ' accepted.');
+  const needs = sheet.receipts.filter((x) => x.needsLook);
+  const next = needs.find((x) => sheet.receipts.indexOf(x) > index) || needs[0];
+  if (next) focusRow(next);
+  else if (!$('acceptAllBtn').hidden) $('acceptAllBtn').focus();
+  else $('sheetHeading').focus();
 }
 
 function focusRemoveAt(index) {
