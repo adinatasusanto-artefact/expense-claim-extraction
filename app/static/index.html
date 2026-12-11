@@ -83,10 +83,10 @@
   .pill.bad::before { background:var(--danger-on-brand); }
   main { display:grid; grid-template-columns:minmax(0, 1fr) clamp(320px, 26vw, 380px); column-gap:28px; align-items:start; max-width:1600px; margin:0 auto; padding:28px 32px 56px; }
   main > * { grid-column:1; min-width:0; }
-  #slip { grid-column:2; grid-row:1 / span 12; align-self:start; position:sticky; top:calc(var(--bar-h) + 28px); }
+  #slip { grid-column:2; grid-row:1 / span 12; align-self:start; }
   @media (max-width:1279px) {
     main { grid-template-columns:minmax(0, 1fr); }
-    #slip { grid-column:1; grid-row:auto; position:static; max-width:560px; width:100%; margin-top:28px; }
+    #slip { grid-column:1; grid-row:auto; max-width:560px; width:100%; margin-top:28px; }
   }
   @media (max-width:560px) { main { padding:16px; } }
   .drop { display:block; position:relative; border:2px dashed var(--line); border-radius:8px; padding:24px; text-align:center; background:var(--subtle); }
@@ -138,6 +138,53 @@
   .detail-body textarea { font:inherit; font-size:14px; padding:5px 8px; border:1px solid var(--line); border-radius:4px; }
   .detail-body .file { color:var(--muted); font-size:13px; margin:0; }
   .flags:empty { display:none; }
+
+  /* The rate slip: a navy card with a halftone corner and one coral dot */
+  #slip { position:relative; display:flex; flex-direction:column; overflow:hidden; padding:24px; border-radius:16px; background:var(--brand); color:var(--on-brand); box-shadow:0 16px 40px -12px rgb(14 23 55 / .45); font-size:14px; }
+  #slip::before { content:""; position:absolute; top:0; right:0; width:180px; height:180px; pointer-events:none; background-image:radial-gradient(circle, rgb(255 255 255 / .24) 1.4px, transparent 1.8px); background-size:10px 10px; -webkit-mask-image:radial-gradient(circle at 100% 0, #000, transparent 70%); mask-image:radial-gradient(circle at 100% 0, #000, transparent 70%); }
+  #slip > * { position:relative; z-index:1; flex:0 0 auto; margin:0; }
+  #slip [hidden] { display:none; }
+  #slipMonth { font:500 18px/1.3 var(--serif); letter-spacing:.04em; }
+  #slipWho { padding-bottom:16px; border-bottom:1px solid rgb(255 255 255 / .12); font-size:12px; font-weight:400; color:var(--on-brand-muted); }
+  #slipEmpty, #ratesEmpty { padding:16px 0; color:var(--on-brand-muted); }
+  #lines { list-style:none; padding:0; flex:0 1 auto; min-height:96px; overflow-y:auto; }
+  #lines li { display:grid; grid-template-columns:22px 30px minmax(0, 1fr) auto; column-gap:10px; align-items:center; padding:10px 0; border-bottom:1px solid rgb(255 255 255 / .12); }
+  #lines .no { grid-column:1; grid-row:1 / span 2; color:var(--on-brand-muted); }
+  #lines img { grid-column:2; grid-row:1 / span 2; width:30px; height:38px; border-radius:6px; object-fit:cover; }
+  #lines .desc { grid-column:3; grid-row:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #lines .sub, #lines .orig { font-size:12px; color:var(--on-brand-muted); }
+  #lines .sub { grid-column:3; grid-row:2; }
+  #lines .value { grid-column:4; grid-row:1; text-align:right; font-weight:500; }
+  #lines .orig { grid-column:4; grid-row:2; text-align:right; }
+  #lines .reason { grid-column:3 / -1; grid-row:3; font-size:12px; color:var(--danger-on-brand); }
+  #lines li[data-state="pending"] .value { color:var(--on-brand-muted); text-decoration:underline dotted 1px; text-underline-offset:3px; }
+  #lines li[data-state="error"] .value { color:var(--danger-on-brand); }
+  #ratesTitle { padding-top:16px; font-size:12px; font-weight:500; color:var(--on-brand-muted); }
+  #rates { flex:0 1 auto; min-height:0; overflow-y:auto; display:grid; grid-template-columns:minmax(0, 1fr) auto; column-gap:12px; padding:8px 0 12px; }
+  #rates dt { padding:6px 0; }
+  #rates dd { margin:0; padding:6px 0; text-align:right; }
+  #rates dd small { display:block; font-size:12px; color:var(--on-brand-muted); }
+  #rates [data-state="pending"] { color:var(--on-brand-muted); text-decoration:underline dotted 1px; text-underline-offset:3px; }
+  #rates dd[data-state="error"], #rates dt[data-state="error"] { color:var(--danger-on-brand); }
+  #rates button { height:auto; padding:0; border:0; border-radius:0; background:none; color:var(--on-brand); font:inherit; text-decoration:underline; }
+  #ratesNote { font-size:12px; color:var(--on-brand-muted); padding-bottom:16px; }
+  #totalLine { padding-top:16px; border-top:1px solid rgb(255 255 255 / .24); display:flex; flex-direction:column; gap:6px; }
+  #totalCur { display:flex; align-items:center; gap:8px; font-size:12px; font-weight:600; letter-spacing:.04em; color:var(--on-brand-muted); }
+  #totalCur::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--accent); }
+  #total { font-size:40px; font-weight:600; line-height:1; letter-spacing:-.02em; color:var(--on-brand); }
+  #payTotal { display:flex; align-items:baseline; gap:8px; padding-top:12px; font-size:13px; }
+  #payValue { font-size:15px; font-weight:500; color:var(--on-brand); }
+  #payValue[data-pending] { text-decoration:underline dotted 1px; }
+  #totalNote { padding-top:8px; font-size:12px; color:var(--on-brand-muted); }
+  #totalNote[data-kind="error"] { color:var(--danger-on-brand); }
+  #sheetTotal { font-size:20px; font-weight:600; }
+  @media (min-width:1280px) {
+    #slip { position:sticky; top:calc(var(--bar-h) + 28px); max-height:calc(100vh - var(--bar-h) - 56px); }
+    #sheetTotal { display:none; }
+  }
+  @media (max-width:1279px) {
+    #lines { max-height:min(46vh, 520px); }
+  }
 </style>
 </head>
 <body>
@@ -552,7 +599,7 @@ function rateRow(code, month) {
     else small.textContent = days + (sgd.state === 'ok'
       ? ' · 1 ' + code + ' = ' + formatNumber(entry.value / sgd.value, 4) + ' SGD' : '');
   }
-  return [el('dt', { text: code + ' ' + monthName(month) }), el('dd', {}, [main, small])];
+  return [el('dt', { text: code + ' ' + monthName(month), 'data-state': entry.state }), el('dd', { 'data-state': entry.state }, [main, small])];
 }
 
 function conversion(r, month) {
@@ -858,6 +905,7 @@ function renderTotals(month, converted, flagsMap) {
     else if (from.state === 'error' || to.state === 'error') text = 'no rate';
     else text = formatNumber(total * from.value / to.value, WHOLE_CURRENCIES.includes(payout) ? 0 : 2);
     $('payValue').textContent = text;
+    $('payValue').toggleAttribute('data-pending', text === 'rate…');
   }
 
   const count = (state) => states.filter((conv) => conv.state === state).length;

@@ -66,3 +66,34 @@ def test_download_full_width_at_480(page):
     header = page.evaluate("() => { const h = document.querySelector('header'); const c = getComputedStyle(h);"
                            " return h.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight); }")
     assert box(page, "#downloadBtn")["width"] == pytest.approx(header, abs=0.5)
+
+
+def pseudo(page, selector, which, prop):
+    return page.evaluate("([s, w, p]) => getComputedStyle(document.querySelector(s), w)[p]", [selector, which, prop])
+
+
+def test_slip_card_at_1440(page, model):
+    size(page, 1440, 900)
+    two_receipt_claim(page, model)
+    assert 320 <= box(page, "#slip")["width"] <= 380
+    assert style(page, "#slip", "backgroundColor") == "rgb(14, 23, 55)"
+    assert style(page, "#slip", "borderTopLeftRadius") == "16px"
+    assert "radial-gradient" in pseudo(page, "#slip", "::before", "backgroundImage")
+    assert style(page, "#total", "fontSize") == "40px"
+    assert style(page, "#total", "fontWeight") == "600"
+    assert style(page, "#total", "color") == "rgb(255, 255, 255)"
+    assert "Geist" in style(page, "#total", "fontFamily")
+    assert pseudo(page, "#totalCur", "::before", "backgroundColor") == "rgb(255, 100, 54)"
+    assert "EB Garamond" in style(page, "#slipMonth", "fontFamily")
+    expect(page.locator("#sheetTotal")).to_be_hidden()
+
+
+def test_slip_below_table_at_1024(page, model):
+    size(page, 1024, 800)
+    two_receipt_claim(page, model)
+    assert box(page, "#slip")["top"] >= box(page, "#sheet")["bottom"]
+    assert box(page, "#slip")["width"] <= 560
+    page.evaluate("() => { document.querySelector('#slip').style.marginBottom = '1200px'; }")
+    page.evaluate("window.scrollTo(0, 300)")
+    assert box(page, "header")["top"] < 0
+    expect(page.locator("#sheetTotal")).to_be_visible()
