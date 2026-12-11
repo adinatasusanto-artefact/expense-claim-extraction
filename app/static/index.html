@@ -166,6 +166,10 @@
     <p id="slipWho"></p>
     <p id="slipEmpty">No receipts yet. Each one prints here with its converted amount once it is read.</p>
     <ol id="lines" aria-label="Receipts on the slip"></ol>
+    <p id="ratesTitle">BI KURS TRANSAKSI · SELL MAX</p>
+    <dl id="rates"></dl>
+    <p id="ratesEmpty">Rates appear here once a receipt needs converting.</p>
+    <p id="ratesNote">Highest daily BI Sell rate in the claim month, for every receipt, cross-rated through IDR.</p>
   </aside>
 </main>
 <script>
@@ -400,23 +404,84 @@ function problemsOf(flags) {
   return flags.filter((f) => f.kind === 'block' || f.dup);
 }
 
+const RATE_ERROR = "Couldn't read this rate. Is the app server still running?";
+
+// A rate entry: state pending, ok or error; value (IDR per unit) and days when ok; detail and the HTTP status
+// (0 when the server was not reached) when it failed.
 function rateFor(currency, month) {
-  if (currency === 'IDR') return { state: 'ok', value: 1 };
+  if (currency === 'IDR') return { state: 'ok', value: 1, days: null };
   const key = currency + ':' + month;
   let entry = sheet.rates.get(key);
   if (!entry) {
-    entry = { state: 'pending', value: null };
+    entry = { state: 'pending', value: null, days: null, detail: '', status: 0 };
     sheet.rates.set(key, entry);
     const params = new URLSearchParams({ currency, year: month.slice(0, 4), month: String(Number(month.slice(5, 7))) });
-    getJson('/api/rates?' + params.toString())
-      .then((data) => {
+    fetch('/api/rates?' + params.toString())
+      .then(async (response) => {
+        const data = await response.json().catch(() => ({}));
+        entry.status = response.status;
+        if (!response.ok) {
+          entry.detail = (typeof data.detail === 'string' && data.detail) || RATE_ERROR;
+          entry.state = 'error';
+          return;
+        }
         entry.value = Number(data.sell_rate_idr);
+        entry.days = data.days;
         entry.state = Number.isFinite(entry.value) && entry.value > 0 ? 'ok' : 'error';
+        if (entry.state === 'error') entry.detail = RATE_ERROR;
       })
-      .catch(() => { entry.state = 'error'; })
+      .catch(() => { entry.state = 'error'; entry.detail = RATE_ERROR; entry.status = 0; })
       .finally(render);
   }
   return entry;
+}
+
+// Drop a failed rate and ask for it again.
+function retryRate(currency, month) {
+  sheet.rates.delete(currency + ':' + month);
+  render();
+}
+
+// The currencies the rates block lists: SGD, each receipt's currency and the payout currency, SGD first.
+function rateCurrencies(month) {
+  const payout = $('payout_currency').value;
+  const codes = new Set();
+  if (!month) return [];
+  sheet.receipts.forEach((r) => {
+    const code = normCurrency(r.currency);
+    if (!/^[A-Z]{3}$/.test(code)) return;
+    const wanted = new Set(['SGD', code, payout]);
+    if (wanted.size > 1) wanted.forEach((c) => codes.add(c));
+  });
+  return Array.from(codes).sort((a, b) => (a === 'SGD' ? -1 : b === 'SGD' ? 1 : a < b ? -1 : a > b ? 1 : 0));
+}
+
+function rateRow(code, month) {
+  const entry = rateFor(code, month);
+  const sgd = rateFor('SGD', month);
+  const main = el('span', { className: 'main' });
+  const small = el('small');
+  if (entry.state === 'pending') {
+    main.textContent = 'reading Bank Indonesia…';
+    small.textContent = 'first lookup of a month: about 10 s';
+  } else if (entry.state === 'error') {
+    main.textContent = entry.detail;
+    if (entry.status !== 422) {
+      const retry = el('button', { type: 'button', text: 'Try again' });
+      retry.addEventListener('click', () => retryRate(code, month));
+      small.append(retry);
+    }
+  } else if (code === 'IDR') {
+    main.textContent = 'base currency';
+    small.textContent = sgd.state === 'ok' ? '10,000 IDR = ' + formatNumber(10000 / sgd.value, 4) + ' SGD' : ' ';
+  } else {
+    main.textContent = formatNumber(entry.value, 2) + ' IDR';
+    const days = 'max of ' + plural(entry.days, 'day');
+    if (code === 'SGD') small.textContent = 'per 1 SGD · ' + days;
+    else small.textContent = days + (sgd.state === 'ok'
+      ? ' · 1 ' + code + ' = ' + formatNumber(entry.value / sgd.value, 4) + ' SGD' : '');
+  }
+  return [el('dt', { text: code + ' ' + monthName(month) }), el('dd', {}, [main, small])];
 }
 
 function conversion(r, month) {
@@ -708,6 +773,10 @@ function renderSlip(month, converted) {
   $('slipWho').textContent = ($('employee_name').value.trim() || 'EMPLOYEE').toUpperCase() + ' · '
     + $('office').value + ' OFFICE';
   $('slipEmpty').hidden = receipts.length > 0;
+  const codes = rateCurrencies(month);
+  $('rates').replaceChildren(...codes.flatMap((code) => rateRow(code, month)));
+  $('rates').hidden = codes.length === 0;
+  $('ratesEmpty').hidden = codes.length > 0;
   $('lines').replaceChildren(...receipts.map((r, index) => {
     const conv = converted.get(r);
     const date = /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date.slice(8) + '.' + r.date.slice(5, 7) : 'no date';
