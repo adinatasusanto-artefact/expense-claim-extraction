@@ -7,6 +7,7 @@ totals in row 66 are Excel formulas).
 from __future__ import annotations
 
 import calendar
+import re
 import shutil
 from dataclasses import dataclass
 from datetime import date
@@ -22,11 +23,24 @@ FIRST_ROW = 12
 LAST_ROW = 65
 MAX_ITEMS = LAST_ROW - FIRST_ROW + 1
 GLINTS = "Expenses_for_Glints"
+_CURRENCY_CODE = re.compile(r"[A-Z]{3}")
 RATE_ROWS = 8
 RATE_FORMAT = "#,##0.0000"
 DEFAULT_WIDTH = 8.43
 MAX_WIDTH = 120
 FREE_TEXT_COLUMNS = {"Expenses": "IJKMN", GLINTS: "IJKLNO"}
+
+
+class InvalidCurrency(ValueError):
+    """A currency code that is not three letters; it never reaches a cell or a formula."""
+
+
+def _checked_code(currency) -> str:
+    """The code through convert.code (strip, upper-case, RM to MYR), or InvalidCurrency."""
+    code = convert.code(currency)
+    if not _CURRENCY_CODE.fullmatch(code):
+        raise InvalidCurrency(f"'{currency}' is not a three-letter currency code, such as SGD")
+    return code
 
 
 @dataclass
@@ -48,6 +62,8 @@ class Claim:
     remarks: str | None = None
 
     def __post_init__(self) -> None:
+        _checked_code(self.actual_currency)
+        _checked_code(self.target_currency)
         if self.category not in lists.CATEGORIES:
             raise ValueError(f"'{self.category}' is not one of the template's fixed categories: {lists.CATEGORIES}")
         if self.chargeable and self.chargeable not in lists.CHARGEABLE_OPTIONS:
@@ -71,8 +87,8 @@ class ClaimHeader:
     def __post_init__(self) -> None:
         if not 1 <= self.claim_month <= 12:
             raise ValueError(f"claim month must be 1-12, got {self.claim_month}")
-        self.target_currency = convert.code(self.target_currency)
-        self.payout_currency = convert.code(
+        self.target_currency = _checked_code(self.target_currency)
+        self.payout_currency = _checked_code(
             self.payout_currency or lists.OFFICE_CURRENCY.get(self.office, self.target_currency))
 
     @classmethod
