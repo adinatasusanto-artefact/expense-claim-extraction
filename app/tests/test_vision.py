@@ -1,6 +1,9 @@
+import json as json_module
+
 import pytest
 import requests
 
+import lists
 import vision
 
 
@@ -110,3 +113,117 @@ def test_connection_failure_hides_the_key(monkeypatch):
     assert "test-key" not in str(info.value)
     assert str(info.value) == ("Can't reach Gemini at https://generativelanguage.googleapis.com/v1beta/openai."
                                " Check the network connection and press Retry.")
+
+
+def receipt(**fields):
+    return json_module.dumps(fields)
+
+
+def test_parse_applies_category_description_and_vendor_prefix():
+    result = vision.parse_extraction_response(
+        '{"vendor": "KLIA Ekspres", "date": "2026-10-22", "amount": 55, "currency": "MYR", '
+        '"category": "Transportation fee", '
+        '"remarks": "Airport train, KL Sentral to Terminal 1; paid by card 5540"}')
+    assert result.category == "Transportation fee"
+    assert result.description == "Transport"
+    assert result.remarks == "KLIA Ekspres: Airport train, KL Sentral to Terminal 1"
+
+
+@pytest.mark.parametrize("vendor, remarks, expected", [
+    ("Traveloka",
+     "Traveloka: flights JKT-SIN 5 Oct and SIN-JKT 9 Oct, Rp50,000 service fee incl. PPN, "
+     "paid Bank Virtual Account, receipt #1234567890123456789",
+     "Traveloka: flights JKT-SIN 5 Oct and SIN-JKT 9 Oct"),
+    ("Massuro T3I 02", "Nasi goreng at Massuro, Soekarno-Hatta Terminal 3",
+     "Nasi goreng at Massuro, Soekarno-Hatta Terminal 3"),
+    ("Fore Coffee", "Iced latte at Fore Coffee; paid BCA", "Iced latte at Fore Coffee"),
+    ("O'Briens", "Lunch at O'Briens, KLIA airport", "Lunch at O'Briens, KLIA airport"),
+    ("O’Briens", "Lunch at O'Briens, KLIA airport", "Lunch at O'Briens, KLIA airport"),
+    ("Kopi Satu", "paid by card", "Kopi Satu: paid by card"),  # all noise: the filter keeps the text
+    ("Kopi Satu", "   ", "Kopi Satu"),
+    ("Kopi Satu", None, "Kopi Satu"),
+    (None, "Taxi to the office", "Taxi to the office"),
+    (None, None, None),
+    ("AB", "Lunch", "AB: Lunch"),
+])
+def test_remarks_filter_and_vendor_rule(vendor, remarks, expected):
+    result = vision.parse_extraction_response(receipt(vendor=vendor, remarks=remarks, category="Coffee"))
+    assert result.remarks == expected
+
+
+def test_coffee_category_gives_meals_description():
+    result = vision.parse_extraction_response(
+        receipt(vendor="Fore Coffee", category="Coffee", remarks="Iced latte at Fore Coffee; paid BCA"))
+    assert result.description == "Meals"
+
+
+def test_category_alone_is_enough():
+    result = vision.parse_extraction_response(
+        '{"vendor": null, "date": null, "amount": null, "currency": null, "category": "coffee", '
+        '"country_of_booking": null, "remarks": null}')
+    assert result.category == "Coffee"
+    assert (result.vendor, result.date, result.amount, result.currency,
+            result.country_of_booking, result.remarks) == (None,) * 6
+
+
+def test_missing_keys_other_than_category_give_none():
+    result = vision.parse_extraction_response('{"category": " TAXI "}')
+    assert result.category == "Taxi"
+    assert (result.vendor, result.date, result.amount, result.currency) == (None,) * 4
+
+
+def test_unknown_category_raises_invalid_category():
+    with pytest.raises(vision.InvalidCategory, match="'Snacks'") as info:
+        vision.parse_extraction_response(receipt(category="Snacks"))
+    assert isinstance(info.value, vision.ExtractionError)
+    assert str(info.value) == (
+        f"Model returned category 'Snacks', which is not one of the template's fixed values: {lists.CATEGORIES}")
+
+
+def test_not_json_raises_with_the_content():
+    with pytest.raises(vision.ExtractionError) as info:
+        vision.parse_extraction_response("not json at all")
+    assert str(info.value) == "Model response was not valid JSON: 'not json at all'"
+
+
+def test_fenced_json_block_parses():
+    result = vision.parse_extraction_response('```json\n{"category": "Hotel", "vendor": "Inn"}\n```')
+    assert result.category == "Hotel"
+    assert result.vendor == "Inn"
+
+
+@pytest.mark.parametrize("value, expected", [
+    ("malaysia", "Malaysia"), (" HONG KONG ", "Hong Kong"), ("Brazil", None), (None, None),
+])
+def test_country_matches_case_insensitively(value, expected):
+    result = vision.parse_extraction_response(receipt(category="Taxi", country_of_booking=value))
+    assert result.country_of_booking == expected
+
+
+def test_missing_country_gives_none():
+    assert vision.parse_extraction_response(receipt(category="Taxi")).country_of_booking is None
+
+
+def test_non_string_text_fields_give_none():
+    result = vision.parse_extraction_response(
+        receipt(category="Taxi", vendor=123, remarks=5, country_of_booking=7))
+    assert (result.vendor, result.remarks, result.country_of_booking) == (None, None, None)
+
+
+@pytest.mark.parametrize("value", [None, 7, ""])
+def test_category_that_is_no_text_raises_invalid_category(value):
+    with pytest.raises(vision.InvalidCategory):
+        vision.parse_extraction_response(receipt(category=value))
+
+
+def test_answer_without_category_is_not_an_extraction_error():
+    with pytest.raises(Exception) as info:
+        vision.parse_extraction_response('{"vendor": "x"}')
+    assert not isinstance(info.value, vision.ExtractionError)
+
+
+def test_as_dict_omits_the_raw_response():
+    content = receipt(category="Taxi")
+    result = vision.parse_extraction_response(content)
+    assert result.raw_response == content
+    assert "raw_response" not in result.as_dict()
