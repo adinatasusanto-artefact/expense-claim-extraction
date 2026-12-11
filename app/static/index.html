@@ -357,7 +357,36 @@ function flagsOf(r, conv) {
     flags.push({ text: 'No Bank Indonesia rate for ' + normCurrency(r.currency), kind: 'block', field: 'currency', rate: true });
   }
   if (!r.country) flags.push({ text: 'Country not set', kind: 'look' });
+  const dup = duplicateOf(r);
+  if (dup) {
+    const number = sheet.receipts.indexOf(dup.other) + 1;
+    flags.push({ text: (dup.kind === 'file' ? 'Same photo as No. ' : 'Same date and amount as No. ') + number,
+      kind: 'look', dup: dup.kind, other: dup.other, number });
+  }
   return flags;
+}
+
+// A possible duplicate of an earlier row (rows below never flag the rows above them).
+// The same file wins over a near match; a row the user confirmed as separate is never compared again.
+function duplicateOf(r) {
+  const index = sheet.receipts.indexOf(r);
+  if (r.separate || index < 0) return null;
+  const above = sheet.receipts.slice(0, index);
+  const same = above.find((o) => o.hash && o.hash === r.hash);
+  if (same) return { kind: 'file', other: same };
+  if (!monthOf(r.date) || r.amount == null) return null;
+  const near = above.find((o) => o.date === r.date && normCurrency(o.currency) === normCurrency(r.currency)
+    && o.amount != null && Math.abs(o.amount - r.amount) <= 0.005 + 1e-9);
+  return near ? { kind: 'near', other: near } : null;
+}
+
+function formatNumber(value, digits) {
+  return value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+// An original amount as printed: 2 decimals, whole numbers for IDR, JPY, KRW and VND.
+function displayAmount(amount, code) {
+  return formatNumber(amount, WHOLE_CURRENCIES.includes(code) ? 0 : 2);
 }
 
 // The flags that keep a row from being done: every blocking flag and an open duplicate flag.
@@ -456,7 +485,16 @@ function buildRow(r) {
   const remarks = el('textarea', { rows: '3' });
   remarks.value = r.remarks;
   const close = el('button', { type: 'button', text: 'Close' });
+  const dupHeading = el('strong');
+  const dupText = el('p');
+  const dupImg = el('img', { alt: '' });
+  const dupCaption = el('p', { className: 'file' });
+  const dupRemove = el('button', { type: 'button', text: 'Duplicate, remove this one' });
+  const dupKeep = el('button', { type: 'button', text: 'Not a duplicate, keep both' });
+  const dup = el('div', { className: 'dup' }, [dupHeading, dupText, dupCaption, dupRemove, dupKeep]);
+  dup.hidden = true;
   const detail = el('tr', { className: 'detail' }, [el('td', { colspan: '9' }, [el('div', { className: 'detail-body' }, [
+    dup,
     el('figure', {}, [preview, full]),
     el('label', { className: 'field' }, [document.createTextNode('Claim description'), description]),
     el('label', { className: 'field' }, [document.createTextNode('Remarks'), remarks]),
@@ -497,7 +535,9 @@ function buildRow(r) {
   });
   description.addEventListener('input', () => { r.description = description.value; touched(); render(); });
   remarks.addEventListener('input', () => { r.remarks = remarks.value; touched(); });
-  box.addEventListener('change', () => { r.checked = box.checked; touched(); render(); });
+  box.addEventListener('change', () => { r.checked = box.checked; if (box.checked) r.separate = true; touched(); render(); });
+  dupRemove.addEventListener('click', () => removeReceipt(r));
+  dupKeep.addEventListener('click', () => keepSeparate(r));
   remove.addEventListener('click', () => removeReceipt(r));
   accept.addEventListener('click', () => acceptRow(r));
   // A row never moves while focus is inside it: once focus leaves, settle the groups.
@@ -509,7 +549,7 @@ function buildRow(r) {
   tr.addEventListener('focusout', leaving);
   detail.addEventListener('focusout', leaving);
 
-  r.els = { tr, detail, no, photo, date, country, category, currency, amount, flags, description, sgdCell, accept, box, remove, preview };
+  r.els = { tr, detail, no, photo, date, country, category, currency, amount, flags, description, dup: { box: dup, heading: dupHeading, text: dupText, img: dupImg, caption: dupCaption }, sgdCell, accept, box, remove, preview };
 }
 
 function addReceipt(entry, data) {
@@ -568,6 +608,42 @@ function allReadText(flaggedCount, readyCount) {
   if (flaggedCount) text += ' ' + flaggedCount + (flaggedCount === 1 ? ' needs' : ' need') + ' a look at the top of the table.';
   if (readyCount) text += ' Check ' + (flaggedCount ? 'the rest' : 'them') + ' against their photos, then accept ' + readyCount + ' unflagged.';
   return text;
+}
+
+const DUPLICATE_TEXT = {
+  file: ['Same photo as No. ', 'This exact file is already on the claim. Remove it unless you meant to claim it twice.'],
+  near: ['Looks like No. ', 'Same date, currency and amount as a receipt already on the claim. Compare the photos and decide.'],
+};
+
+function setText(node, text) {
+  if (node.textContent !== text) node.textContent = text;
+}
+
+// The box above the claim description in the detail row.
+function showDuplicate(r, flag) {
+  const d = r.els.dup;
+  d.box.hidden = !flag;
+  if (!flag) {
+    d.img.remove();  // no second picture in the detail row unless a duplicate needs comparing
+    return;
+  }
+  if (!d.img.isConnected) d.caption.before(d.img);
+  const other = flag.other;
+  const [heading, text] = DUPLICATE_TEXT[flag.dup];
+  setText(d.heading, heading + flag.number);
+  setText(d.text, text);
+  if (d.img.getAttribute('src') !== other.picture) d.img.src = other.picture;
+  d.img.alt = 'Receipt photo: ' + receiptName(other);
+  setText(d.caption, 'No. ' + flag.number + ' · ' + receiptName(other) + ' · ' + (other.date || 'no date') + ' · '
+    + (other.currency || '???') + ' ' + (other.amount == null ? '–' : displayAmount(other.amount, other.currency)));
+}
+
+function keepSeparate(r) {
+  const n = sheet.receipts.indexOf(r) + 1;
+  r.separate = true;
+  render();
+  setStatus('Kept No. ' + n + ' as a separate receipt.');
+  r.els.description.focus();
 }
 
 // The month, every row's conversion and every row's flags, as of now.
@@ -663,6 +739,7 @@ function render() {
       if (fl.some((f) => f.field === field)) e[field].setAttribute('aria-invalid', 'true');
       else e[field].removeAttribute('aria-invalid');
     });
+    showDuplicate(r, fl.find((f) => f.dup));
     const onlyDuplicate = fl.length > 0 && fl.every((f) => f.dup);
     e.accept.hidden = !r.needsLook;
     e.accept.textContent = onlyDuplicate ? 'Keep both' : 'Accept';

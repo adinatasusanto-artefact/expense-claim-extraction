@@ -2,6 +2,8 @@
 
 The model is stubbed (live_app.model); the rates come from the committed Bank Indonesia cache.
 """
+import hashlib
+
 from playwright.sync_api import expect
 
 from live_app import SHOP_REPLY
@@ -132,3 +134,82 @@ def test_inr_blocks_accept_and_download(page, model):
     expect(page.locator("#downloadBtn")).to_be_disabled()
     label(page, "Remove No. 2, Shop").click()
     expect(page.locator("#downloadBtn")).to_be_enabled()
+
+
+def twice(same):
+    """Two image files: one byte string twice, or two different ones."""
+    first = {"name": "first.png", "mimeType": "image/png", "buffer": b"png one"}
+    second = dict(first, name="second.png", buffer=b"png one" if same else b"png two")
+    return [first, second]
+
+
+def open_photo(page, n):
+    row(page, n).locator("button.photo").click()
+
+
+def test_same_file_twice_flags_the_second(page, model):
+    add(page, twice(same=True), 2)
+    expect(flags(page, 1)).to_have_text("")
+    expect(flags(page, 2)).to_have_text("Same photo as No. 1")
+    expect(flags(page, 2)).to_have_attribute("data-kind", "look")
+    expect(page.locator("#needsTitle")).to_have_text("Needs a look · 1")
+    expect(label(page, "Keep both, No. 2")).to_have_text("Keep both")
+    expect(label(page, "Accept, No. 2")).to_have_count(0)
+    open_photo(page, 2)
+    box = page.locator(".dup:visible")
+    expect(box).to_be_visible()
+    expect(box.locator("strong")).to_have_text("Same photo as No. 1")
+    expect(box).to_contain_text(
+        "This exact file is already on the claim. Remove it unless you meant to claim it twice.")
+    expect(box.locator("img")).to_have_attribute("alt", "Receipt photo: Shop")
+    expect(box).to_contain_text("No. 1 · Shop · 2026-10-05 · MYR 12.50")
+    expect(box.get_by_role("button", name="Duplicate, remove this one")).to_be_visible()
+    expect(box.get_by_role("button", name="Not a duplicate, keep both")).to_be_visible()
+
+
+def test_near_match_flags_the_second(page, model):
+    add(page, twice(same=False), 2)
+    expect(flags(page, 1)).to_have_text("")
+    expect(flags(page, 2)).to_have_text("Same date and amount as No. 1")
+    open_photo(page, 2)
+    expect(page.locator(".dup:visible strong")).to_have_text("Looks like No. 1")
+    expect(page.locator(".dup:visible")).to_contain_text(
+        "Same date, currency and amount as a receipt already on the claim. Compare the photos and decide.")
+
+
+def test_keep_both_clears_flag(page, model):
+    add(page, twice(same=True), 2)
+    open_photo(page, 2)
+    page.get_by_role("button", name="Not a duplicate, keep both").click()
+    expect(page.locator("#status")).to_have_text("Kept No. 2 as a separate receipt.")
+    expect(flags(page, 2)).to_have_text("")
+    expect(page.locator(".dup:visible")).to_have_count(0)
+    expect(page.locator(".detail-body input:focus")).to_have_count(1)
+    expect(page.locator("#needsTitle")).to_have_text("Needs a look · 1")
+    expect(accept_button(page, 2)).to_have_text("Accept")
+
+
+def test_keep_both_button_accepts_the_duplicate(page, model):
+    add(page, twice(same=False), 2)
+    label(page, "Keep both, No. 2").click()
+    expect(page.locator("#needsHead")).to_be_hidden()
+    expect(label(page, "Checked, No. 2, Shop")).to_be_checked()
+    expect(flags(page, 2)).to_have_text("")
+
+
+def test_remove_duplicate_keeps_first(page, model):
+    add(page, twice(same=False), 2)
+    open_photo(page, 2)
+    page.get_by_role("button", name="Duplicate, remove this one").click()
+    expect(rows(page)).to_have_count(1)
+    expect(rows(page).nth(0).locator(".no")).to_have_text("01")
+    expect(rows(page).nth(0)).to_have_attribute("data-sha256", hashlib.sha256(b"png one").hexdigest())
+    expect(flags(page, 1)).to_have_text("")
+
+
+def test_removing_first_clears_flag(page, model):
+    add(page, twice(same=False), 2)
+    expect(flags(page, 2)).to_have_text("Same date and amount as No. 1")
+    label(page, "Remove No. 1, Shop").click()
+    expect(rows(page)).to_have_count(1)
+    expect(flags(page, 1)).to_have_text("")

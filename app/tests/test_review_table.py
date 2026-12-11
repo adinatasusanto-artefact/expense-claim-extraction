@@ -9,6 +9,8 @@ from pathlib import Path
 
 from playwright.sync_api import expect
 
+import vision
+from live_app import FakeGeminiResponse
 
 
 SAMPLES = Path(__file__).resolve().parent.parent.parent / "samples"
@@ -30,6 +32,15 @@ def add(page, payload, expected_rows):
     page.set_input_files("#fileInput", payload)
     expect(rows(page)).to_have_count(expected_rows)
     expect(page.locator("#queue li")).to_have_count(0)
+
+
+def spread_dates(model, monkeypatch):
+    """The model reads each file on its own day (the 5th, the 6th, ...), so no receipt is a near match of another."""
+    def answer(*args, **kwargs):
+        model["calls"] += 1
+        return FakeGeminiResponse(dict(model["reply"], date=f"2026-10-{4 + model['calls']:02d}"))
+
+    monkeypatch.setattr(vision.requests, "post", answer)
 
 
 def sgd(page, n):
@@ -71,14 +82,16 @@ def test_drop_zone_takes_many_images_and_pdfs(page):
 # AC6: three receipts join the table
 
 def test_three_sample_receipts_join_the_table_converted(page, model):
-    add(page, [str(p) for p in SAMPLE_PNGS], 3)
+    for n, path in enumerate(SAMPLE_PNGS, 1):  # one at a time, each read on its own day: no near matches
+        model["reply"] = dict(model["reply"], date=f"2026-10-{4 + n:02d}")
+        add(page, [str(path)], n)
     expect(page.locator("#emptyState")).to_be_hidden()
     expect(page.locator("#sheet")).to_be_visible()
     expect(page.get_by_role("heading", name="Receipts")).to_be_visible()
     for n in (1, 2, 3):
         row = rows(page).nth(n - 1)
         expect(row.locator(".no")).to_have_text(f"0{n}")
-        expect(label(page, f"Date, No. {n}")).to_have_value("2026-10-05")
+        expect(label(page, f"Date, No. {n}")).to_have_value(f"2026-10-{4 + n:02d}")
         expect(label(page, f"Country of booking, No. {n}")).to_have_value("Malaysia")
         expect(label(page, f"Category, No. {n}")).to_have_value("Meal")
         expect(label(page, f"Currency, No. {n}")).to_have_value("MYR")
@@ -87,7 +100,8 @@ def test_three_sample_receipts_join_the_table_converted(page, model):
     expect(page.locator("#sheetMeta")).to_have_text(f"3 receipts dated Oct 2026. Claim month Oct 2026, {META_TAIL}")
 
 
-def test_status_after_reading_points_to_the_accept_button(page, model):
+def test_status_after_reading_points_to_the_accept_button(page, model, monkeypatch):
+    spread_dates(model, monkeypatch)
     add(page, files(3), 3)
     expect(page.locator("#status")).to_have_text(
         "All 3 receipts read. Check them against their photos, then accept 3 unflagged.")
@@ -132,7 +146,8 @@ def test_country_and_category_selects_list_the_served_values(page, model):
 
 # AC7: amounts, currencies and the In SGD cell
 
-def test_typed_amounts_convert_as_typed(page, model):
+def test_typed_amounts_convert_as_typed(page, model, monkeypatch):
+    spread_dates(model, monkeypatch)
     add(page, files(3), 3)
     amount = label(page, "Amount, No. 1")
     amount.fill("1.250,00")
@@ -169,7 +184,8 @@ def test_amount_is_formatted_when_it_loses_focus(page, model):
     expect(amount).to_have_value("44000")
 
 
-def test_empty_amount_or_bad_currency_shows_a_dash(page, model):
+def test_empty_amount_or_bad_currency_shows_a_dash(page, model, monkeypatch):
+    spread_dates(model, monkeypatch)
     add(page, files(2), 2)
     label(page, "Amount, No. 1").fill("")
     expect(sgd(page, 1)).to_have_text("–")
@@ -190,7 +206,8 @@ def test_currency_is_upper_cased_and_rm_stored_as_myr(page, model):
     expect(currency).to_have_value("MYR")
 
 
-def test_pending_and_failed_rates_show_their_state(page, model):
+def test_pending_and_failed_rates_show_their_state(page, model, monkeypatch):
+    spread_dates(model, monkeypatch)
     held = hold(page, "**/api/rates?currency=USD*")
     add(page, files(2), 2)
     label(page, "Currency, No. 1").fill("USD")
@@ -202,7 +219,8 @@ def test_pending_and_failed_rates_show_their_state(page, model):
     assert held
 
 
-def test_rates_are_requested_once_per_currency_and_month(page, model):
+def test_rates_are_requested_once_per_currency_and_month(page, model, monkeypatch):
+    spread_dates(model, monkeypatch)
     requested = []
     page.on("request", lambda r: requested.append(r.url) if "/api/rates" in r.url else None)
     add(page, files(3), 3)
@@ -324,7 +342,8 @@ def test_row_controls_carry_column_and_row_labels(page, model):
 
 # AC9: groups, checking and the Download button
 
-def test_accept_unflagged_checks_every_converted_row(page, model):
+def test_accept_unflagged_checks_every_converted_row(page, model, monkeypatch):
+    spread_dates(model, monkeypatch)
     add(page, files(3), 3)
     accept = page.locator("#acceptAllBtn")
     expect(accept).to_have_text("Accept 3 unflagged")
@@ -339,7 +358,8 @@ def test_accept_unflagged_checks_every_converted_row(page, model):
     expect(page.locator("#downloadBtn")).to_be_focused()
 
 
-def test_accept_moves_focus_to_the_heading_while_a_row_is_unchecked(page, model):
+def test_accept_moves_focus_to_the_heading_while_a_row_is_unchecked(page, model, monkeypatch):
+    spread_dates(model, monkeypatch)
     add(page, files(2), 2)
     label(page, "Currency, No. 2").fill("INR")
     expect(sgd(page, 2)).to_have_text("no rate")
@@ -350,7 +370,8 @@ def test_accept_moves_focus_to_the_heading_while_a_row_is_unchecked(page, model)
     expect(page.locator("#downloadLabel")).to_have_text("1 to check")
 
 
-def test_only_the_unflagged_group_shows_no_group_header(page, model):
+def test_only_the_unflagged_group_shows_no_group_header(page, model, monkeypatch):
+    spread_dates(model, monkeypatch)
     add(page, files(2), 2)
     expect(page.locator("#needsHead")).to_be_hidden()
     expect(page.locator("#okHead")).to_be_hidden()
@@ -371,7 +392,8 @@ def test_editing_a_checked_row_keeps_it_checked(page, model):
 
 # AC10: removing and capacity
 
-def test_remove_renumbers_and_undo_restores_the_position(page, model):
+def test_remove_renumbers_and_undo_restores_the_position(page, model, monkeypatch):
+    spread_dates(model, monkeypatch)
     add(page, files(3), 3)
     label(page, "Amount, No. 2").fill("20")
     label(page, "Remove No. 2, Shop").click()
