@@ -223,6 +223,8 @@ def build_claim(body: ClaimRequest) -> FileResponse:
             claim_month=int(month_text), target_currency=body.target_currency,
             payout_currency=body.payout_currency, validated_by=body.validated_by,
             business_director=body.business_director, director=body.director)
+    except xlsx_writer.InvalidCurrency as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=f"claim_month must be YYYY-MM: {exc}") from exc
     items = [_claim_item(item, body.employee_name, body.office, body.target_currency) for item in body.items]

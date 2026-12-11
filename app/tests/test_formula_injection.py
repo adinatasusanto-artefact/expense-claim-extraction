@@ -16,10 +16,10 @@ def write_evil(tmp_path, monkeypatch):
     monkeypatch.setattr(convert, "rate_per_target", lambda *args: 1.5)
     image = tmp_path / "r.jpg"
     Image.new("RGB", (100, 100), "white").save(image, "JPEG")
-    claim = Claim(EVIL, EVIL, date(2026, 9, 1), "=1+1", "=X", 5.0, "Coffee", country_of_booking=EVIL,
+    claim = Claim(EVIL, EVIL, date(2026, 9, 1), "=1+1", "USD", 5.0, "Coffee", country_of_booking=EVIL,
                   client=EVIL, project=EVIL, project_code=EVIL, chargeable="Yes to other entity",
                   chargeable_other_entity=EVIL, remarks=EVIL)
-    header = ClaimHeader(EVIL, EVIL, 2026, 9, payout_currency="=P", validated_by=EVIL,
+    header = ClaimHeader(EVIL, EVIL, 2026, 9, payout_currency="IDR", validated_by=EVIL,
                          business_director=EVIL, director=EVIL)
     out = xlsx_writer.write_claims(lists.TEMPLATE_PATH, tmp_path / "evil.xlsx", [(claim, image)], header)
     return openpyxl.load_workbook(out)
@@ -28,12 +28,9 @@ def write_evil(tmp_path, monkeypatch):
 def test_expenses_input_text_is_stored_as_text(tmp_path, monkeypatch):
     ws = write_evil(tmp_path, monkeypatch)["Expenses"]
     assert (ws["C12"].value, ws["C12"].data_type) == ("=1+1", "s")
-    assert (ws["E12"].value, ws["E12"].data_type) == ("=X", "s")
     assert ws["M12"].value == EVIL
     for ref in ("D2", "D5", "C68", "B75", "D75", "D12", "I12", "J12", "K12", "M12", "N12"):
         assert (ws[ref].value, ws[ref].data_type) == (EVIL, "s"), ref
-    assert ws["D3"].value == "=P" and ws["D3"].data_type == "s"
-    assert ws["H3"].data_type == "s"
 
 
 def test_glints_input_text_is_stored_as_text(tmp_path, monkeypatch):
