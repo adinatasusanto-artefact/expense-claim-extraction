@@ -26,3 +26,43 @@ def test_root_tokens_match_ticket(page, name, value):
 def test_body_and_band_colours(page):
     assert style(page, "body", "backgroundColor") == "rgb(244, 245, 248)"
     assert style(page, "header", "backgroundColor") == "rgb(14, 23, 55)"
+
+
+def box(page, selector):
+    return page.evaluate("s => { const r = document.querySelector(s).getBoundingClientRect();"
+                         " return {left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width}; }",
+                         selector)
+
+
+def size(page, width, height):
+    page.set_viewport_size({"width": width, "height": height})
+
+
+def test_two_columns_and_sticky_at_1440(page, model):
+    size(page, 1440, 900)
+    two_receipt_claim(page, model)
+    page.evaluate("() => { const m = document.querySelector('#sheet');"
+                  " m.style.paddingBottom = Math.max(0, 2200 - document.documentElement.scrollHeight) + 'px'; }")
+    page.evaluate("window.scrollTo(0, 600)")
+    assert page.evaluate("window.scrollY") == 600
+    assert box(page, "header")["top"] == 0
+    slip, sheet = box(page, "#slip"), box(page, "#sheet")
+    assert 0 <= slip["top"] < 900 and slip["bottom"] <= 900
+    assert slip["left"] >= sheet["right"]
+
+
+def test_form_title_is_garamond(page):
+    assert "EB Garamond" in style(page, "h1", "fontFamily")
+    assert style(page, "h1", "fontSize") == "22px"
+
+
+def test_claim_input_160_at_1366(page):
+    size(page, 1366, 800)
+    assert box(page, "#employee_name")["width"] == 160
+
+
+def test_download_full_width_at_480(page):
+    size(page, 480, 800)
+    header = page.evaluate("() => { const h = document.querySelector('header'); const c = getComputedStyle(h);"
+                           " return h.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight); }")
+    assert box(page, "#downloadBtn")["width"] == pytest.approx(header, abs=0.5)
