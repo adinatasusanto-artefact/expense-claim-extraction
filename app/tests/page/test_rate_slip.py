@@ -196,7 +196,7 @@ def test_an_inr_receipt_prints_no_rate_and_is_left_out_of_the_total(page, shop, 
     page.expect_text(f"{third} .line-value", "no rate")
     assert page.attr(third, "data-state") == "error"
     assert page.eval("getComputedStyle(document.querySelector('#lines li:nth-child(3) .line-value')).color") == (
-        "rgb(179, 38, 30)")
+        "rgb(200, 32, 47)")
     assert page.text(f"{third} .line-error") == "No Bank Indonesia rate. Remove it or convert by hand."
     assert not page.visible("#lines li:nth-child(1) .line-error")
     assert rate_row(page, "INR Oct 2026") == [

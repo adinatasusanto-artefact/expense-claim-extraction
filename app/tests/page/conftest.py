@@ -69,6 +69,13 @@ class Page:
     def drop_files(self, sel: str, files: list[tuple[str, str, bytes]]) -> None:
         self._call("drop_files", sel=sel, files=_wire_files(files))
 
+    def set_viewport(self, width: int, height: int) -> None:
+        self._call("viewport", width=width, height=height)
+
+    def reduce_motion(self, on: bool = True) -> None:
+        """Emulates `prefers-reduced-motion: reduce`, or `no-preference` with on=False."""
+        self._call("reduced_motion", on=on)
+
     # Reads
     def text(self, sel: str) -> str:
         return self._call("text", sel=sel)
