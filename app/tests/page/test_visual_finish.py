@@ -336,3 +336,89 @@ def test_up_to_560px_download_spans_the_header_and_the_page_fits(page, shop, add
     assert len(set(lefts)) == 1
     assert box(page, "#chooseBtn")["top"] >= box(page, "#drop span")["bottom"]
     assert computed(page, "#total", "font-size") == "40px"
+
+
+# ---- Controls ----
+
+PAPER_RGB, INK_RGB, ON_INK_MUTED_RGB = "rgb(252, 252, 250)", "rgb(28, 31, 42)", "rgb(185, 189, 200)"
+
+
+def test_buttons_follow_the_ink_paper_and_ghost_styles(page, shop, add_receipts):
+    choose = {p: computed(page, "#chooseBtn", p) for p in (
+        "height", "padding", "border-radius", "font-weight", "font-size", "background-color", "color")}
+    assert choose == {"height": "40px", "padding": "0px 18px", "border-radius": "6px", "font-weight": "500",
+                      "font-size": "14px", "background-color": INK_RGB, "color": PAPER_RGB}
+    assert "0.15s" in computed(page, "#chooseBtn", "transition-duration")
+    assert computed(page, "#downloadBtn", "background-color") == as_computed(
+        page, "background-color", "rgb(255 255 255 / .16)")
+    assert computed(page, "#downloadBtn", "color") == ON_INK_MUTED_RGB
+    add_receipts({**shop, "country_of_booking": None}, {**shop, "amount": 20.0})
+    accept = '[aria-label="Accept, No. 1"]'
+    assert [computed(page, accept, p) for p in ("height", "padding", "font-size")] == ["32px", "0px 10px", "13px"]
+    page.click("#acceptAllBtn")
+    page.click(accept)
+    wait_style(page, "#downloadBtn", "background-color", PAPER_RGB)
+    wait_style(page, "#downloadBtn", "color", INK_RGB)
+    open_details(page, 1)
+    close = "tr.detail .detail-fields > button"
+    assert page.text(close) == "Close"
+    assert computed(page, close, "background-color") == "rgba(0, 0, 0, 0)"
+    assert computed(page, close, "border") == "1px solid rgb(138, 144, 155)"
+    page.eval("document.getElementById('downloadBtn').setAttribute('aria-busy', 'true')")
+    assert computed(page, "#downloadBtn", "cursor") == "progress"
+    page.eval("document.getElementById('chooseBtn').disabled = true")
+    assert computed(page, "#chooseBtn", "opacity") == "0.45"
+
+
+def test_fields_have_an_underline_that_turns_ink_on_focus_and_red_when_invalid(page, shop, add_receipts):
+    page.click("#claimPanel summary")
+    field = "#validated_by"
+    assert [computed(page, field, p) for p in ("border-top-style", "padding", "font-size")] == [
+        "none", "10px 0px 8px", "15px"]
+    assert computed(page, field, "box-shadow") == as_computed(page, "box-shadow", "inset 0 -1px 0 #D3D6DB")
+    page.eval(f"document.querySelector('{field}').focus()")
+    wait_style(page, field, "box-shadow", as_computed(page, "box-shadow", "inset 0 -2px 0 #1C1F2A"))
+    assert [computed(page, "#claimPanel label.field", p) for p in ("font-size", "color")] == [
+        "12px", "rgb(107, 112, 128)"]
+    add_receipts(shop)
+    open_details(page, 1)
+    page.fill('[aria-label="Claim description, No. 1"]', "  ")
+    wait_style(page, '[aria-label="Claim description, No. 1"]', "box-shadow",
+               as_computed(page, "box-shadow", "inset 0 -2px 0 #C8202F"))
+    header_field = {p: computed(page, "#employee_name", p) for p in (
+        "height", "border-radius", "border-top-color", "background-color", "color")}
+    assert header_field == {"height": "34px", "border-radius": "6px",
+                            "border-top-color": as_computed(page, "border-top-color", "rgb(255 255 255 / .2)"),
+                            "background-color": as_computed(page, "background-color", "rgb(255 255 255 / .08)"),
+                            "color": PAPER_RGB}
+    assert computed(page, "#office", "appearance") == "none"
+    assert computed(page, "#office", "background-image") != "none"
+
+
+def test_the_drop_zone_status_line_sign_off_and_empty_state_carry_their_states(page, model, shop):
+    drop = {p: computed(page, ".drop", p) for p in ("border", "border-radius", "min-height", "padding")}
+    assert drop == {"border": as_computed(page, "border", "1.5px dashed #8A909B"), "border-radius": "8px",
+                    "min-height": "76px", "padding": "14px 22px"}
+    fire = "document.getElementById('drop').dispatchEvent(new Event('{}', {{bubbles: true, cancelable: true}}))"
+    page.eval(fire.format("dragover"))
+    wait_style(page, ".drop", "border-top-color", INK_RGB)
+    wait_style(page, ".drop", "background-color", "rgb(255, 255, 255)")
+    page.eval(fire.format("dragleave"))
+    page.eval("document.getElementById('chooseBtn').focus()")
+    assert [computed(page, ".drop", p) for p in ("outline", "outline-offset")] == [
+        as_computed(page, "outline", "2px solid #1C1F2A"), "2px"]
+    assert computed(page, "#claimPanel summary", "rotate", "::after") == "none"
+    page.click("#claimPanel summary")
+    page.wait("getComputedStyle(document.querySelector('#claimPanel summary'), '::after').rotate === '180deg'")
+    assert computed(page, "#emptyState", "padding") == "36px 40px"
+    assert computed(page, "#emptyState h2", "color") == INK_RGB
+    assert computed(page, "#emptyState p", "color") == "rgb(107, 112, 128)"
+    model.reply(shop)
+    page.hold(r"/api/extract$")
+    page.set_files("#files", [("held.png", "image/png", png("white"))])
+    page.wait("document.querySelector('#status progress') !== null")
+    sweep = {p: computed(page, "#status progress", p) for p in (
+        "width", "height", "animation-name", "animation-duration", "animation-iteration-count")}
+    assert sweep == {"width": "120px", "height": "3px", "animation-name": "progress-sweep",
+                     "animation-duration": "1.1s", "animation-iteration-count": "infinite"}
+    page.release(r"/api/extract$")
