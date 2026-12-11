@@ -508,3 +508,90 @@ def test_a_detail_row_shows_the_photo_well_beside_the_fields(page, shop, add_rec
     photo, fields = box(page, ".detail-photo"), box(page, ".detail-fields")
     assert photo["right"] <= fields["left"]
     assert box(page, "tr.detail .detail-fields > button")["right"] == pytest.approx(fields["right"], abs=0.5)
+
+
+# ---- Slip ----
+
+RATES = r"/api/rates\?"
+FADED_RGB = "rgb(107, 112, 128)"
+
+
+def test_slip_lines_show_pending_ok_and_error_states(page, shop, add_receipts):
+    page.hold(RATES)
+    add_receipts(shop, data=[png("white")])
+    value = "#lines li:nth-child(1) .line-value"
+    assert page.attr("#lines li:nth-child(1)", "data-state") == "pending"
+    assert [computed(page, value, p) for p in ("color", "text-decoration-style", "text-decoration-thickness")] == [
+        FADED_RGB, "dotted", "1.5px"]
+    page.release(RATES)
+    page.expect_text(value, "3.94")
+    assert [computed(page, value, p) for p in ("color", "text-decoration-line")] == [INK_RGB, "none"]
+    add_receipts({**shop, "vendor": "Bazaar", "currency": "INR", "amount": 500.0, "country_of_booking": "India"})
+    page.expect_text("#lines li:nth-child(2) .line-value", "no rate")
+    assert computed(page, "#lines li:nth-child(2) .line-value", "color") == RED
+    assert computed(page, "#lines li:nth-child(2) .line-error", "color") == RED
+    assert computed(page, "#lines li", "display") == "grid"
+    assert box(page, "#lines li .line-no")["width"] == 22
+    assert computed(page, "#lines li .line-no", "color") == FADED_RGB
+    picture = box(page, "#lines li:nth-child(1) img")
+    assert (picture["width"], picture["height"]) == (30, 38)
+    assert [computed(page, "#lines li:nth-child(1) img", p) for p in ("border-radius", "object-fit")] == ["2px", "cover"]
+    add_receipts({**shop, "date": "2026-10-07"}, data=[b"not a pdf"], names=["scan.pdf"])
+    icon = box(page, "#lines li:nth-child(3) .doc-icon")
+    assert (icon["width"], icon["height"]) == (30, 38)
+
+
+def test_rates_rows_are_dotted_while_loading_and_red_with_an_underlined_try_again(
+        page, shop, add_receipts, bank_indonesia):
+    bank_indonesia.fail("MYR")
+    page.hold(RATES)
+    add_receipts(shop)
+    myr = "#rates dt:nth-of-type(3)"
+    page.expect_text(myr, "MYR Oct 2026")
+    # SGD and MYR wait for Bank Indonesia; IDR, the base currency, needs no rate.
+    assert page.eval("[...document.querySelectorAll('#rates > *')].map(n => n.dataset.state)") == [
+        "pending", "pending", "ok", "ok", "pending", "pending"]
+    assert computed(page, "#rates dd:nth-of-type(3) .rate-main", "text-decoration-style") == "dotted"
+    page.release(RATES)
+    page.wait("document.querySelector('#rates dd:nth-of-type(3)').dataset.state === 'error'")
+    assert page.attr(myr, "data-state") == "error"
+    assert computed(page, "#rates dd:nth-of-type(3) .rate-main", "color") == RED
+    assert computed(page, "#rates dd:nth-of-type(3) button", "text-decoration-line") == "underline"
+    assert page.attr("#rates dd:nth-of-type(1)", "data-state") == "ok"
+    lines_of_terms = """[...document.querySelectorAll('#rates dt')].map(dt => {
+        const range = document.createRange(); range.selectNodeContents(dt);
+        return new Set([...range.getClientRects()].map(r => Math.round(r.top))).size; })"""
+    assert page.eval(lines_of_terms) == [1, 1, 1]
+    bank_indonesia.heal("MYR")
+    page.click("#rates dd:nth-of-type(3) button")
+    page.wait("document.querySelector('#rates dd:nth-of-type(3)').dataset.state === 'ok'")
+
+
+def test_the_slip_closes_with_a_double_rule_and_the_red_total(page, shop, add_receipts):
+    add_claim(shop, add_receipts)
+    page.expect_text("#total", "20.40")
+    assert computed(page, "p.total-line:not(#payTotal)", "border-top") == "3px double rgb(28, 31, 42)"
+    size = float(computed(page, "#totalCur", "font-size").removesuffix("px"))
+    assert computed(page, "#totalCur", "font-weight") == "700"
+    assert computed(page, "#totalCur", "font-family").startswith('"Roboto Mono"')
+    assert float(computed(page, "#totalCur", "letter-spacing").removesuffix("px")) == pytest.approx(0.06 * size)
+    assert computed(page, "#totalCur", "color") == RED
+    assert computed(page, "#totalNote", "text-align") == "center"
+    perforation = as_computed(page, "border-top", "1.5px dashed #9EA3AD")
+    assert computed(page, ".slip-scroll", "border-top") == perforation
+    assert computed(page, "aside h3", "border-top") == perforation
+
+
+def test_the_reimbursed_line_is_ink_and_dotted_while_its_rate_loads(page, shop, add_receipts):
+    add_claim(shop, add_receipts)
+    page.wait("document.getElementById('payTotal').dataset.state === 'ok'")
+    assert [computed(page, "#payLabel", p) for p in ("font-size", "font-weight", "color")] == ["13px", "500", INK_RGB]
+    assert computed(page, "#payLabel", "font-family").startswith('"Roboto Mono"')
+    assert [computed(page, "#payValue", p) for p in ("font-size", "color")] == ["15px", INK_RGB]
+    page.hold(RATES)
+    page.select("#payout_currency", "USD")
+    assert page.attr("#payTotal", "data-state") == "pending"
+    assert computed(page, "#payValue", "text-decoration-style") == "dotted"
+    page.release(RATES)
+    page.wait("document.getElementById('payTotal').dataset.state === 'error'")
+    assert computed(page, "#payValue", "color") == INK_RGB

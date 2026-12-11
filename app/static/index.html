@@ -56,27 +56,42 @@
   #linesEmpty, #ratesEmpty, .line-error { font-family:Roboto, system-ui, -apple-system, "Segoe UI", sans-serif; }
   #slipWho, .line-sub, .line-orig, .line-error { color:var(--faded); font-size:12px; margin:0; }
   .line-error { color:var(--red); }
-  #lines { list-style:none; margin:12px 0; padding:0; }
-  #lines li { display:flex; align-items:flex-start; gap:10px; padding:8px 0; border-bottom:1px solid var(--rule); }
-  #lines img, #lines .doc-icon { width:32px; height:32px; line-height:32px; object-fit:cover; border:1px solid var(--rule); flex:none; }
-  .line-text { flex:1; min-width:0; }
+  #lines { list-style:none; margin:0; padding:0; }
+  #lines li { display:grid; grid-template-columns:22px 30px minmax(0, 1fr) auto; column-gap:10px; align-items:start; padding:8px 0; }
+  .line-no { color:var(--faded); }
+  #lines img, #lines .doc-icon { width:30px; height:38px; object-fit:cover; border-radius:2px; }
+  .line-text { min-width:0; overflow-wrap:anywhere; }
   .line-desc, .line-value { display:block; }
   .line-sub, .line-orig, .line-error { display:block; }
   .line-money { text-align:right; }
+  #lines li[data-state="pending"] .line-value { color:var(--faded); text-decoration:underline dotted 1.5px; text-underline-offset:3px; }
   #lines li[data-state="error"] .line-value { color:var(--red); }
-  .total-line { display:flex; justify-content:space-between; gap:16px; margin:12px 0 0; font-weight:600; }
-  #totalNote { color:var(--faded); font-size:12px; margin:8px 0 0; min-height:20px; }
+  .total-line { display:flex; justify-content:space-between; align-items:baseline; gap:16px; margin:16px 0 0; }
+  p.total-line:not(#payTotal) { border-top:3px double var(--ink); padding-top:12px; }
+  #totalCur { font:700 15px/1.5 "Roboto Mono", ui-monospace, Menlo, monospace; letter-spacing:.06em; }
+  #payTotal { margin-top:12px; color:var(--ink); }
+  #payLabel { font:500 13px/1.5 "Roboto Mono", ui-monospace, Menlo, monospace; }
+  #payValue { font:500 15px/1.5 "Roboto Mono", ui-monospace, Menlo, monospace; }
+  #payTotal[data-state="pending"] #payValue { text-decoration:underline dotted 1.5px; text-underline-offset:3px; }
+  #totalNote { color:var(--faded); font-size:12px; margin:12px 0 0; min-height:20px; text-align:center; }
   #totalNote.bad { color:var(--red); }
   #total, #totalCur { color:var(--red); }
   #total { font:700 40px/1 "Roboto Mono", ui-monospace, Menlo, monospace; font-variant-numeric:tabular-nums; }
   #sheetTotal { font:700 22px/1.5 "Roboto Mono", ui-monospace, Menlo, monospace; font-variant-numeric:tabular-nums; }
-  aside h3 { font:500 12px/1.5 "Roboto Mono", ui-monospace, Menlo, monospace; letter-spacing:.12em; text-align:center; color:var(--faded); margin:16px 0 8px; }
-  #rates { margin:0; }
-  #rates dt { font-size:12px; color:var(--faded); margin-top:8px; }
-  #rates dd { margin:0; }
+  aside h3 { font:500 12px/1.5 "Roboto Mono", ui-monospace, Menlo, monospace; letter-spacing:.12em; text-align:center; color:var(--faded);
+    margin:12px 0 8px; padding-top:16px; border-top:1.5px dashed var(--perf); }
+  #rates { margin:0; display:grid; grid-template-columns:max-content minmax(0, 1fr); column-gap:12px; row-gap:8px; }
+  #rates dt { font-size:13px; }
+  #rates dd { margin:0; text-align:right; }
+  #rates dd[data-state="pending"] .rate-main { color:var(--faded); text-decoration:underline dotted 1.5px; text-underline-offset:3px; }
+  #rates dt[data-state="error"], #rates dd[data-state="error"], #rates dd[data-state="error"] .rate-small { color:var(--red); }
+  #rates dd[data-state="error"] { grid-column:1 / -1; text-align:left; font-family:Roboto, system-ui, -apple-system, "Segoe UI", sans-serif; font-size:13px; }
+  #rates button { padding:0; border:0; background:none; color:inherit; font:inherit; text-decoration:underline; cursor:pointer; }
   .rate-main, .rate-small { display:block; }
   .rate-small, .slip-note { color:var(--faded); font-size:12px; white-space:pre-wrap; }
+  .slip-note { margin:12px 0 0; }
   aside .empty { padding:12px 0; font-size:14px; }
+  .slip-scroll { margin-top:16px; padding-top:8px; border-top:1.5px dashed var(--perf); }
   .drop input { position:absolute; opacity:0; width:1px; height:1px; }
   .drop strong { display:block; font-size:16px; font-weight:500; }
   .drop span { display:block; color:var(--faded); font-size:14px; }
@@ -1217,11 +1232,16 @@ function rateRowText(code, entry, target) {
 }
 
 let shownRates = '';
+// A rate entry's status as the slip shows it.
+const RATE_STATES = { loading: 'pending', ok: 'ok', error: 'error' };
 
 function renderRates(month) {
   const codes = rateCodes(month);
   const target = codes.length ? rateFor('SGD', month) : null;
-  const rows = codes.map((code) => ({ code, ...rateRowText(code, rateFor(code, month), target) }));
+  const rows = codes.map((code) => {
+    const entry = rateFor(code, month);
+    return { code, state: RATE_STATES[entry.status], ...rateRowText(code, entry, target) };
+  });
   $('ratesEmpty').hidden = rows.length > 0;
   const key = month + JSON.stringify(rows);
   if (key === shownRates) return;
@@ -1233,8 +1253,8 @@ function renderRates(month) {
       again.addEventListener('click', () => retryRate(row.code, month));
       small.append(again);
     }
-    return [el('dt', { text: row.code + ' ' + monthLabel(month) }),
-      el('dd', {}, el('span', { class: 'rate-main', text: row.main }), small)];
+    return [el('dt', { 'data-state': row.state, text: row.code + ' ' + monthLabel(month) }),
+      el('dd', { 'data-state': row.state }, el('span', { class: 'rate-main', text: row.main }), small)];
   }));
 }
 
@@ -1264,6 +1284,15 @@ function payoutText(total, payout, month) {
   return formatAmount(total * target.rate / own.rate, payout);
 }
 
+// The state of the reimbursed figure, from the same rate lookups as payoutText.
+function payoutState(payout, month) {
+  const target = rateFor('SGD', month);
+  const own = rateFor(payout, month);
+  if (target.status === 'error' || own.status === 'error') return 'error';
+  if (target.status === 'loading' || own.status === 'loading') return 'pending';
+  return 'ok';
+}
+
 function renderTotals(month) {
   const conversions = state.rows.map(conversion);
   // Unrounded values are summed, so the figure equals the Total cell of the claim file.
@@ -1275,6 +1304,7 @@ function renderTotals(month) {
   if (!$('payTotal').hidden) {
     $('payLabel').textContent = 'REIMBURSED IN ' + payout;
     $('payValue').textContent = payoutText(total, payout, month);
+    $('payTotal').dataset.state = payoutState(payout, month);
   }
   const note = totalNote(conversions.map((converted) => converted.state));
   $('totalNote').textContent = note.text;
