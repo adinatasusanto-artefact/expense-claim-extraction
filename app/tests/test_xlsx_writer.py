@@ -6,6 +6,7 @@ import openpyxl
 import pytest
 from PIL import Image
 
+import convert
 import lists
 import xlsx_writer
 from xlsx_writer import Claim, ClaimHeader
@@ -137,3 +138,41 @@ def test_template_bytes_unchanged(tmp_path):
     before = hashlib.sha256(TEMPLATE.read_bytes()).hexdigest()
     write_alex(tmp_path)
     assert hashlib.sha256(TEMPLATE.read_bytes()).hexdigest() == before
+
+
+# ---- the rate table Expenses!H2:I9 --------------------------------------------------------------
+
+def test_rate_table_from_committed_cache(tmp_path, monkeypatch):
+    calls = []
+    real = convert.rate_per_target
+
+    def spy(currency, target, year, month):
+        calls.append((year, month))
+        return real(currency, target, year, month)
+
+    monkeypatch.setattr(convert, "rate_per_target", spy)
+    ws = write_alex(tmp_path)["Expenses"]
+    assert [(ws[f"H{r}"].value, ws[f"I{r}"].value) for r in (2, 3)] == [("SGD", 1), ("IDR", pytest.approx(14143.4))]
+    assert (ws["H4"].value, ws["I4"].value) == ("MYR", pytest.approx(14143.4 / 4436.59))
+    assert all(ws[f"I{r}"].number_format == "#,##0.0000" for r in (2, 3, 4))
+    assert [ws.cell(r, c).value for r in range(5, 10) for c in (8, 9)] == [None] * 10
+    assert ws["H1"].value is None
+    assert calls and set(calls) == {(2026, 9)}
+
+
+def test_sgd_only_claim_makes_no_lookup(tmp_path, monkeypatch):
+    monkeypatch.setattr(convert, "rate_per_target", lambda *a, **k: pytest.fail("a rate lookup was made"))
+    claim = make_claim(office="SG", actual_currency="SGD", amount_actual=12.0, category="Coffee")
+    out = xlsx_writer.write_claims(TEMPLATE, tmp_path / "sgd.xlsx", [(claim, make_image(tmp_path))])
+    ws = openpyxl.load_workbook(out)["Expenses"]
+    assert (ws["H2"].value, ws["I2"].value) == ("SGD", 1)
+    assert ws["H3"].value is None
+
+
+def test_nine_currencies_raise(tmp_path, monkeypatch):
+    monkeypatch.setattr(convert, "rate_per_target", lambda *a, **k: 1.5)
+    image = make_image(tmp_path)
+    items = [(make_claim(actual_currency=c), image) for c in ["USD", "EUR", "GBP", "JPY", "AUD", "CAD", "CHF"]]
+    with pytest.raises(ValueError, match=r"9 currencies need rates, but the template's rate table \(H2:I9\) holds 8\."):
+        xlsx_writer.write_claims(TEMPLATE, tmp_path / "many.xlsx", items)
+    assert not (tmp_path / "many.xlsx").exists()

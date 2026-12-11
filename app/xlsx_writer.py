@@ -21,6 +21,8 @@ FIRST_ROW = 12
 LAST_ROW = 65
 MAX_ITEMS = LAST_ROW - FIRST_ROW + 1
 GLINTS = "Expenses_for_Glints"
+RATE_ROWS = 8
+RATE_FORMAT = "#,##0.0000"
 
 
 @dataclass
@@ -129,6 +131,31 @@ def _fill_glints(ws, items, header: ClaimHeader) -> None:
             ws.cell(row, column).value = value
 
 
+def _rate_rows(items, header: ClaimHeader) -> list[tuple[str, float]]:
+    """(currency, units per 1 target currency): target, payout, then the receipts' currencies A-Z."""
+    codes = [header.target_currency]
+    for currency in [header.payout_currency] + sorted({convert.code(c.actual_currency) for c, _ in items}):
+        if currency not in codes:
+            codes.append(currency)
+    if len(codes) > RATE_ROWS:
+        raise ValueError(f"{len(codes)} currencies need rates, but the template's rate table (H2:I9) holds "
+                         f"{RATE_ROWS}.")
+    return [(c, 1 if c == header.target_currency else
+             convert.rate_per_target(c, header.target_currency, header.claim_year, header.claim_month))
+            for c in codes]
+
+
+def _fill_rates(ws, rows) -> None:
+    ws["H1"] = None
+    for row in range(2, 2 + RATE_ROWS):
+        ws.cell(row, 8).value = None
+        ws.cell(row, 9).value = None
+    for row, (currency, rate) in enumerate(rows, start=2):
+        ws.cell(row, 8).value = currency
+        ws.cell(row, 9).value = rate
+        ws.cell(row, 9).number_format = RATE_FORMAT
+
+
 def write_claims(template_path, output_path, items, header: ClaimHeader | None = None) -> Path:
     """Fill a copy of the template with one row per (Claim, receipt_image_path) item."""
     if not items:
@@ -137,6 +164,7 @@ def write_claims(template_path, output_path, items, header: ClaimHeader | None =
         raise ValueError(f"{len(items)} claims exceed the template's data range (rows {FIRST_ROW}-{LAST_ROW}, "
                          f"{MAX_ITEMS} max)")
     header = header or ClaimHeader.from_first_claim(items[0][0])
+    rates = _rate_rows(items, header)
     output_path = Path(output_path)
     shutil.copyfile(template_path, output_path)
     workbook = openpyxl.load_workbook(output_path)
@@ -144,6 +172,7 @@ def write_claims(template_path, output_path, items, header: ClaimHeader | None =
     for ws in sheets:
         _clear_rows(ws)
         _fill_header(ws, header)
+    _fill_rates(workbook["Expenses"], rates)
     _fill_expenses(workbook["Expenses"], items)
     if GLINTS in workbook.sheetnames:
         _fill_glints(workbook[GLINTS], items, header)
