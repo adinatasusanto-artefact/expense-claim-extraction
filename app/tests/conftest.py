@@ -6,6 +6,9 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+# Page-test fixtures (live server, headless Chrome, stubbed model), shared by every page test.
+pytest_plugins = ["live_app"]
+
 
 @pytest.fixture(autouse=True)
 def _offline(monkeypatch, tmp_path):

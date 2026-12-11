@@ -3,7 +3,7 @@ import re
 
 from playwright.sync_api import expect
 
-from live_app import browser, live_url, page, template_lists  # noqa: F401  (pytest fixtures)
+
 
 PAYOUT_CURRENCIES = ["SGD", "IDR", "MYR", "USD", "EUR", "GBP", "AUD", "JPY", "CNY", "HKD", "KRW", "PHP", "THB",
                      "VND", "AED"]
