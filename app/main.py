@@ -200,7 +200,7 @@ def _claim_item(item: ClaimItemIn, employee_name: str, office: str, target_curre
 def _claim_file(items, header, file_name: str) -> FileResponse:
     """Write the claim into app/outputs/ and answer with it as a download."""
     name = _UNSAFE_FILE_CHARS.sub("-", file_name)
-    path = OUTPUTS_DIR / name
+    path = OUTPUTS_DIR / f"{uuid.uuid4().hex[:12]}-{name}"  # unique on disk: concurrent downloads never share a file
     try:
         if path.resolve().parent != OUTPUTS_DIR.resolve():
             raise ValueError("the file name leaves the outputs folder")

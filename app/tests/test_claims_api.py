@@ -174,3 +174,12 @@ def test_single_claim_bad_category_422(tmp_path):
     store_image(tmp_path, "r-0")
     response = client.post("/api/claim", json=single_body("r-0", category="Nope"))
     assert response.status_code == 422
+
+
+def test_same_name_twice_writes_two_files_and_keeps_the_ticket_name(tmp_path, outputs):
+    store_image(tmp_path, "r-0")
+    responses = [client.post("/api/claims", json=claim_body([item("r-0")])) for _ in range(2)]
+    for response in responses:
+        assert response.status_code == 200
+        assert 'filename="Alex-Tan-2026-09-1receipts.xlsx"' in response.headers["content-disposition"]
+    assert len(list(outputs.iterdir())) == 2
