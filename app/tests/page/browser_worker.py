@@ -136,6 +136,10 @@ class Tab:
                 page.click(a["sel"])
             with open(info.value.path(), "rb") as saved:
                 return {"name": info.value.suggested_filename, "data": base64.b64encode(saved.read()).decode("ascii")}
+        if op == "viewport":
+            return page.set_viewport_size({"width": a["width"], "height": a["height"]})
+        if op == "reduced_motion":
+            return page.emulate_media(reduced_motion="reduce" if a["on"] else "no-preference")
         raise ValueError(f"unknown command '{op}'")
 
 
