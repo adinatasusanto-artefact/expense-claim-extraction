@@ -176,3 +176,37 @@ def test_nine_currencies_raise(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match=r"9 currencies need rates, but the template's rate table \(H2:I9\) holds 8\."):
         xlsx_writer.write_claims(TEMPLATE, tmp_path / "many.xlsx", items)
     assert not (tmp_path / "many.xlsx").exists()
+
+
+# ---- capacity and widths ------------------------------------------------------------------------
+
+def test_empty_items_raise(tmp_path):
+    with pytest.raises(ValueError, match="write_claims needs at least one"):
+        xlsx_writer.write_claims(TEMPLATE, tmp_path / "x.xlsx", [])
+
+
+def test_55_items_raise(tmp_path):
+    items = [(make_claim(actual_currency="IDR"), make_image(tmp_path))] * 55
+    with pytest.raises(ValueError, match=r"55 claims exceed the template's data range \(rows 12-65, 54 max\)"):
+        xlsx_writer.write_claims(TEMPLATE, tmp_path / "x.xlsx", items)
+
+
+def test_long_remark_widens_n_and_glints_o(tmp_path):
+    claim = make_claim(remarks="r" * 82)
+    out = xlsx_writer.write_claims(TEMPLATE, tmp_path / "w.xlsx", [(claim, make_image(tmp_path))])
+    wb = openpyxl.load_workbook(out)
+    assert wb["Expenses"].column_dimensions["N"].width >= 82
+    assert wb["Expenses_for_Glints"].column_dimensions["O"].width >= 82
+
+
+def test_remark_width_is_capped_at_120(tmp_path):
+    claim = make_claim(remarks="r" * 500)
+    out = xlsx_writer.write_claims(TEMPLATE, tmp_path / "w.xlsx", [(claim, make_image(tmp_path))])
+    assert openpyxl.load_workbook(out)["Expenses"].column_dimensions["N"].width == 120
+
+
+def test_short_value_keeps_template_width(tmp_path):
+    template_width = openpyxl.load_workbook(TEMPLATE)["Expenses"].column_dimensions["I"].width
+    claim = make_claim(client="Acme")
+    out = xlsx_writer.write_claims(TEMPLATE, tmp_path / "w.xlsx", [(claim, make_image(tmp_path))])
+    assert openpyxl.load_workbook(out)["Expenses"].column_dimensions["I"].width == template_width

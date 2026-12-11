@@ -23,6 +23,9 @@ MAX_ITEMS = LAST_ROW - FIRST_ROW + 1
 GLINTS = "Expenses_for_Glints"
 RATE_ROWS = 8
 RATE_FORMAT = "#,##0.0000"
+DEFAULT_WIDTH = 8.43
+MAX_WIDTH = 120
+FREE_TEXT_COLUMNS = {"Expenses": "IJKMN", GLINTS: "IJKLNO"}
 
 
 @dataclass
@@ -131,6 +134,19 @@ def _fill_glints(ws, items, header: ClaimHeader) -> None:
             ws.cell(row, column).value = value
 
 
+def _widen_free_text_columns(ws, letters: str) -> None:
+    """Widen a column to its longest value plus 2 (at most 120); never narrower than it is."""
+    for letter in letters:
+        longest = max((len(str(c.value)) for (c,) in ws.iter_rows(min_row=FIRST_ROW, max_row=LAST_ROW,
+                      min_col=ws[f"{letter}1"].column, max_col=ws[f"{letter}1"].column) if c.value is not None),
+                      default=0)
+        dim = ws.column_dimensions[letter]
+        current = dim.width if dim.customWidth else DEFAULT_WIDTH
+        needed = min(longest + 2, MAX_WIDTH)
+        if needed > current:
+            dim.width = needed
+
+
 def _rate_rows(items, header: ClaimHeader) -> list[tuple[str, float]]:
     """(currency, units per 1 target currency): target, payout, then the receipts' currencies A-Z."""
     codes = [header.target_currency]
@@ -176,6 +192,8 @@ def write_claims(template_path, output_path, items, header: ClaimHeader | None =
     _fill_expenses(workbook["Expenses"], items)
     if GLINTS in workbook.sheetnames:
         _fill_glints(workbook[GLINTS], items, header)
+    for ws in sheets:
+        _widen_free_text_columns(ws, FREE_TEXT_COLUMNS[ws.title])
     workbook.save(output_path)
     return output_path
 
