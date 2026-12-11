@@ -2,6 +2,8 @@
 import json
 import re
 
+import pytest
+
 RED = "rgb(200, 32, 47)"
 TOKENS = {"--brand": "#1C1F2A", "--ink": "#1C1F2A", "--ink-hover": "#2E3242", "--paper": "#FCFCFA",
           "--counter": "#E6E8EB", "--red": "#C8202F", "--faded": "#6B7080", "--faded-counter": "#575C6B",
@@ -97,3 +99,49 @@ def test_secondary_text_is_faded_on_paper_and_faded_counter_on_the_counter_and_e
     page.set_files("#files", [("unreadable.png", "image/png", b"synthetic unreadable receipt")])
     page.wait("document.querySelector('#status').className === 'bad'")
     assert computed(page, "#status", "color") == RED
+
+
+# ---- Type ----
+
+FACES = ["400 15px Roboto", "500 15px Roboto", "700 15px Roboto",
+         '400 13px "Roboto Mono"', '500 13px "Roboto Mono"', '700 40px "Roboto Mono"']
+UI_STACK = 'Roboto, system-ui, -apple-system, "Segoe UI", sans-serif'
+MONO_STACK = '"Roboto Mono", ui-monospace, Menlo, monospace'
+
+
+def test_roboto_and_roboto_mono_load_from_the_page_itself(page):
+    counts = page.eval(f"Promise.all({json.dumps(FACES)}.map(f => document.fonts.load(f).then(faces => faces.length)))")
+    assert all(count >= 1 for count in counts), counts
+    assert page.blocked() == []
+
+
+TABULAR = {"font-variant-numeric": "tabular-nums"}
+
+
+@pytest.mark.parametrize("selector, size, weight, family, extra", [
+    ("#total", "40px", "700", "mono", {"line-height": "40px", **TABULAR}),
+    ("#sheetTotal", "22px", "700", "mono", TABULAR),
+    ("#emptyState h2", "20px", "500", "ui", {}),
+    ("h1", "19px", "500", "ui", {"letter-spacing": "0.19px"}),
+    (".drop strong", "16px", "500", "ui", {}),
+    ("#claimPanel summary", "16px", "500", "ui", {}),
+    ("body", "15px", "400", "ui", {"line-height": "22.5px"}),
+    ("#status", "14px", "400", "ui", {"line-height": "21px"}),
+    ("#sheet thead th", "12px", "400", "ui", {}),
+    ("header label.field", "13px", "400", "ui", {}),
+    ("#slipMonth", "15px", "700", "mono", {"letter-spacing": "1.2px", "text-align": "center"}),
+    ("#slipWho", "12px", "400", "mono", {"letter-spacing": "0.72px"}),
+    ("aside h3", "12px", "500", "mono", {"letter-spacing": "1.44px", "text-align": "center"}),
+    ("#lines li", "13px", "400", "mono", {"line-height": "19.5px"}),
+    ("#linesEmpty", None, None, "ui", {}),
+    ("td.sgd", "15px", "500", "mono", {"text-align": "right"}),
+    ('[aria-label="Amount, No. 1"]', None, None, "mono", TABULAR),
+    ("#project_code", None, None, "mono", {}),
+])
+def test_type_roles_follow_the_ticket(page, shop, add_receipts, selector, size, weight, family, extra):
+    add_receipts(shop)
+    stack = as_computed(page, "font-family", UI_STACK if family == "ui" else MONO_STACK)
+    expected = {"font-family": stack, **extra}
+    if size:
+        expected.update({"font-size": size, "font-weight": weight})
+    assert {prop: computed(page, selector, prop) for prop in expected} == expected

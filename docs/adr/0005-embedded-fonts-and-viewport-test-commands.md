@@ -1,0 +1,21 @@
+# 0005. Embedded Roboto fonts and the page harness's viewport and reduced-motion commands
+
+Status: accepted 2026-12-11
+
+Context:
+Ticket RCP-5 (story RCPAS-5) sets the interface in Roboto (400, 500, 700) and the slip and every figure in Roboto Mono (400, 500, 700), "loaded from Google Fonts". The page is one file, `app/static/index.html`, served by the app on 127.0.0.1. The page tests run it in headless Chrome, abort every request that leaves 127.0.0.1 and record it (ADR 0003, point 5), and `test_page_harness.py::test_a_request_off_the_loopback_address_is_blocked` expects that record to hold only its own probe. A Google Fonts `<link>` would add to that record on every page load, make the page depend on a third party, and give the tests no real fonts. The ticket's layout and motion criteria are checked at 1440 by 900, 1024 by 800 and 480 by 800, and with `prefers-reduced-motion: reduce`, but the page harness opened every page at Playwright's default 1280 by 720 with no media emulation.
+
+Decision:
+1. The fonts are embedded in the page as `data:font/woff2;base64,...` URLs in a second `<style>` at the end of `<head>`. The user chose this at the RCPAS-5 plan gate (open decision 1, A). No request leaves 127.0.0.1 at page load, no endpoint is added, and the page tests see the real fonts.
+2. The files are the latin subsets that Google Fonts served on 2026-12-11 to a current Chrome for `https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@400;500;700`. Each family arrived as one variable file for all three weights: Roboto `roboto/v51/KFO7CnqEu92Fr1ME7kSn66aGLdTylUAMa3yUBHMdazQ.woff2` (37,520 bytes, weight axis 100 to 900, version 3.015) and Roboto Mono `robotomono/v31/L0x5DF4xlVMF-BfR8bXMIjhLq3-cXbKD.woff2` (32,752 bytes, weight axis 100 to 700, version 3.001), both under `https://fonts.gstatic.com/s/`. Each file has one `@font-face` with `font-weight: 400 700`, `font-display: swap` and the `unicode-range` Google gave its latin subset. A comment above each rule names the family, the copyright, the licence and the source URL. The page grows by about 95 KB.
+3. Both files carry the SIL Open Font License 1.1: their name tables give the licence URL `https://openfontlicense.org` and the copyrights "Copyright 2011 The Roboto Project Authors" and "Copyright 2015 The Roboto Mono Project Authors", and google/fonts lists both families under `ofl/`. The plan expected Apache 2.0 for Roboto Mono; the files say otherwise. The licence texts are copied unchanged from `ofl/roboto/OFL.txt` and `ofl/robotomono/OFL.txt` of github.com/google/fonts (branch `main`, commit `0971bed9ebd93c249db44ee5a31ec097da47fe24`) into `docs/licenses/Roboto.txt` and `docs/licenses/RobotoMono.txt`. The OFL allows embedding and redistribution with the licence, and the fonts are not sold on their own.
+4. The page harness gains two commands, and no existing command, fixture or test changes. `browser_worker.py` handles `viewport` (`page.set_viewport_size`) and `reduced_motion` (`page.emulate_media(reduced_motion="reduce" | "no-preference")`). The `Page` wrapper in `app/tests/page/conftest.py` exposes them as `set_viewport(width, height)` and `reduce_motion(on=True)`. A test that needs another size or reduced motion calls them after the page has opened. The rest of the suite keeps the default 1280 by 720.
+Rejected: a Google Fonts `<link>`, as the ticket words it, because it breaks the offline rule of ADR 0003 and needs a change to the harness test.
+Rejected: `local()` only, because most machines would show the system fallback, not the ticket's type.
+
+Consequences:
+- The page and its tests need no network for fonts. A machine without Roboto still shows it.
+- A font update is a manual refetch: download the latin files again, replace the two `data:` URLs and the comments, check the licence in the files' name tables, and copy the licence texts again if they changed.
+- Characters outside the latin subset (Cyrillic, Greek, Vietnamese) fall back to the system stack. The page is English only (ticket RCP-5, out of scope).
+- The fonts are not cached apart from the page, so each page load carries them. On 127.0.0.1 this costs little.
+- Page tests can check layout at any width and under reduced motion. Every page still opens at 1280 by 720 first, so a test that sets another size sees the page reflow from there.
